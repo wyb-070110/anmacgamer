@@ -344,3 +344,26 @@
     - `Contents/Resources`：含 `adb/adb`（`1.0.41`）、`gs-server.apk`（`212K`）、`gs-companion.apk`（`9.6M`，`gs-companion.json` 核验为 `versionCode: 10`、`versionName: "2.3.2"`）、`extensions/gamescrcpy.games/1.0.2`（含 `honkai-star-rail` 与 `honkai-star-rail-cloud`）、`Assets.car`、`GameScrcpy.icns`。
     - 冒烟测试：使用独立临时 `GS_DATA_DIR` 运行 `--smoke-test --demo-device tests/data/video/emulator_h264.media`，正常加载 `gamescrcpy.games 1.0.2`、硬解 `h264 288x640` 并显示主窗口与投屏窗口，退出码 `0`（未触碰用户运行实例与数据目录；未打标签、未 push、未发布）。
 - **状态**：**可合并（ready to merge）**
+
+
+---
+
+## [2026-11-27 03:43] 完成 A12：基于主线 `6796941` 重新编译并打包 `anmacgamer` 2.2.1 beta 3 通用版 DMG
+
+- **提交基线**：`mac/antigravity` 快进合并 `ccr-e32722c2-75w11u` 至 `6796941`（含伴侣 `2.3.3` / `versionCode 11`、内置帮助 `touch-box.md` 移除上游链接及已合入的 A11 发布说明 `95c2a39`）。
+- **新版 DMG 产物**：
+  - **路径**：`/Users/york/GameScrcpy-macos-antigravity/build/package/anmacgamer-2.2.1-beta3-macos-universal.dmg`
+  - **大小**：`149M`（`156,173,889` 字节）
+  - **SHA-256**：`5ff3da0634c5e723414b52c1f76afb432a8ba8d40b890be45f1b385c257dbde1`
+- **重编与检查结果**（全部通过，失败项：无）：
+  - **Android 构建**：`:server:testDebugUnitTest :server:assembleRelease :companion:assembleDebug --offline` 通过。
+  - **Debug 重编与测试**：`cmake --build --preset mac-app` 通过；`ctest --preset mac-app -j8` **176/176 通过**（174 项运行通过，2 项真机用例跳过，耗时 14.22 s）。
+  - **通用版重编与打包**：`cmake --build --preset mac-release` 与 `packaging/macos/package.sh beta3` 退出码 `0`（`CFBundleShortVersionString = 2.2.1`，`LSMinimumSystemVersion = 14.0`）。
+  - **挂载 DMG 核验**（只读挂载 DMG 并拷贝 `anmacgamer.app` 到 `/tmp` 临时目录逐项检查）：
+    - `lipo -archs`：`Contents/MacOS/anmacgamer`、`gs-exthost`、`gs-scripthost`、`gs` 四者均为 `x86_64 arm64`。
+    - `codesign --verify --deep --strict`：通过（`adhoc`，`Identifier=io.github.wyb070110.anmacgamer`）。
+    - `otool -L`：主程序、辅助进程及包内全部可执行文件与 `.dylib` 对 `/opt/homebrew`、`/usr/local/(opt|Cellar)` 与 `~/Qt`（含 `/Users/york`）引用数均为 `0`。
+    - `Contents/Resources`：含 `adb/adb`（`1.0.41`）、`gs-server.apk`（`212K`）、**`gs-companion.apk`（`9.6M`，`gs-companion.json` 核验为 `versionCode: 11`、`versionName: "2.3.3"`）**、`extensions/gamescrcpy.games/1.0.2`、`Assets.car`、`GameScrcpy.icns`。
+    - **内置帮助无 `NuoRan` 核验**：内置帮助通过 Qt 资源 `help_articles`（`qrc_help_articles.cpp`）编译进 `Contents/MacOS/anmacgamer`；检查 `src/app/help/`（含 `en/touch-box.md`、`zh_CN/touch-box.md`）与 `sdk/docs/`、`Contents/Resources/`、`build/mac-release/src/app/.qt/rcc/qrc_help_articles.cpp`（原始字节及 zlib 解压块）以及 `Contents/MacOS/anmacgamer` 二进制全文，`NuoRan` 匹配数均为 `0`。
+    - **冒烟测试**：使用独立临时 `GS_DATA_DIR` 运行 `--smoke-test --demo-device tests/data/video/emulator_h264.media`，加载 `gamescrcpy.games 1.0.2` 并硬解 `h264 288x640`，退出码 `0`（未触碰用户运行实例与数据目录；未打标签、未 push、未发布）。
+- **状态**：**可合并（ready to merge）**
