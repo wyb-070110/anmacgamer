@@ -48,6 +48,9 @@ constexpr std::string_view kInstall = "pm install -r /data/local/tmp/gs-companio
 constexpr std::string_view kRemove = "rm -f /data/local/tmp/gs-companion.apk";
 constexpr std::string_view kAppopsSet = "appops set com.gamescrcpy.companion SYSTEM_ALERT_WINDOW allow";
 constexpr std::string_view kAppopsGet = "appops get com.gamescrcpy.companion SYSTEM_ALERT_WINDOW";
+constexpr std::string_view kCaptureSet = "appops set com.gamescrcpy.companion PROJECT_MEDIA allow";
+constexpr std::string_view kCaptureGet = "appops get com.gamescrcpy.companion PROJECT_MEDIA";
+constexpr std::string_view kBackgroundSet = "appops set com.gamescrcpy.companion RUN_ANY_IN_BACKGROUND allow";
 constexpr std::string_view kNotifications = "pm grant com.gamescrcpy.companion android.permission.POST_NOTIFICATIONS";
 constexpr std::string_view kStart =
     "am start-foreground-service -n com.gamescrcpy.companion/.CompanionService --es token ";
@@ -156,6 +159,7 @@ public:
         reply(std::string(kSdk), "34\n");
         reply(std::string(kInstall), "Success\n");
         reply(std::string(kAppopsGet), "SYSTEM_ALERT_WINDOW: allow; time=+2s114ms ago\n");
+        reply(std::string(kCaptureGet), "PROJECT_MEDIA: allow; time=+1s ago\n");
         reply(std::string(kStart), "Starting service: Intent { cmp=com.gamescrcpy.companion/.CompanionService "
                                    "(has extras) }\n");
         reply(std::string(kReady), "Broadcasting: Intent { flg=0x400000 cmp=com.gamescrcpy.companion/.ReadyReceiver }\n"
@@ -698,8 +702,9 @@ TEST_CASE("companion link: asks before installing, then pushes, installs, grants
     CHECK(rig.phone.commands() ==
           std::vector<std::string>{std::string(kSdk), std::string(kListPackages), std::string(kPush),
                                    std::string(kInstall), std::string(kRemove), std::string(kAppopsSet),
-                                   std::string(kAppopsGet), std::string(kNotifications), std::string(kStart) + token,
-                                   std::string(kReady), std::string(kForward)});
+                                   std::string(kAppopsGet), std::string(kCaptureSet), std::string(kCaptureGet),
+                                   std::string(kBackgroundSet), std::string(kNotifications),
+                                   std::string(kStart) + token, std::string(kReady), std::string(kForward)});
     CHECK(rig.notices.events() ==
           std::vector<CompanionEvent>{CompanionEvent::InstallNeeded, CompanionEvent::Installing,
                                       CompanionEvent::Connected});
@@ -708,9 +713,9 @@ TEST_CASE("companion link: asks before installing, then pushes, installs, grants
     REQUIRE(rig.notices.waitFor(CompanionEvent::Ended));
     CHECK(rig.companion.waitForGoodbye());
     const auto commands = rig.phone.commands();
-    REQUIRE(commands.size() == 13);
-    CHECK(commands[11] == kStop);
-    CHECK(commands[12] == rig.unforward());
+    REQUIRE(commands.size() == 16);
+    CHECK(commands[14] == kStop);
+    CHECK(commands[15] == rig.unforward());
 }
 
 TEST_CASE("companion link: an older app on the phone is updated without asking, the current one is used as it is")
@@ -730,7 +735,13 @@ TEST_CASE("companion link: an older app on the phone is updated without asking, 
         auto link = rig.link(apkOf(2));
         REQUIRE(rig.notices.waitFor(CompanionEvent::Connected));
         CHECK(rig.notices.events() == std::vector<CompanionEvent>{CompanionEvent::Connected});
-        CHECK_FALSE(contains(rig.phone.commands(), "push "));
+        const auto commands = rig.phone.commands();
+        CHECK_FALSE(contains(commands, "push "));
+        const auto background = std::ranges::find(commands, std::string(kBackgroundSet));
+        const auto start = std::ranges::find_if(commands, [](const std::string& c) { return c.starts_with(kStart); });
+        REQUIRE(background != commands.end());
+        REQUIRE(start != commands.end());
+        CHECK(background < start);
     }
     {
         Rig rig;
