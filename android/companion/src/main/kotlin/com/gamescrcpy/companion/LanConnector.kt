@@ -49,12 +49,15 @@ class LanConnector(
         val firstBackoffMillis: Long = 2_000,
         val mostBackoffMillis: Long = 30_000,
         val stableMillis: Long = 10_000,
+        val searchMillis: Long = 120_000,
     )
 
     interface Events {
         fun state(state: LanState)
 
         fun paired(pairing: Pairing)
+
+        fun finished() = Unit
     }
 
     private sealed interface Outcome {
@@ -71,11 +74,17 @@ class LanConnector(
     private var running = true
     private var nudged = false
     private var resetBackoff = false
+    private var searchBegan = 0L
     private var pending: QrLink? = null
     private var worker: Thread? = null
 
     @Volatile
     private var current: LanConnection? = null
+
+    val isConnected: Boolean
+        get() = current != null
+
+    fun isSearching(): Boolean = lock.withLock { running && worker != null && current == null }
 
     fun start(link: QrLink?) {
         lock.withLock {
@@ -85,15 +94,11 @@ class LanConnector(
             if (link != null) {
                 pending = link
             }
+            searchBegan = System.nanoTime()
             nudged = true
             resetBackoff = true
             changed.signalAll()
-            if (worker == null) {
-                worker = Thread(::run, "companion-lan").also {
-                    it.isDaemon = true
-                    it.start()
-                }
-            }
+            startWorkerLocked()
         }
         if (link != null) {
             current?.close()
@@ -102,9 +107,25 @@ class LanConnector(
 
     fun nudge() {
         lock.withLock {
+            if (!running) {
+                return
+            }
+            searchBegan = System.nanoTime()
             nudged = true
             resetBackoff = true
             changed.signalAll()
+            if (keepTrying()) {
+                startWorkerLocked()
+            }
+        }
+    }
+
+    private fun startWorkerLocked() {
+        if (worker == null) {
+            worker = Thread(::run, "companion-lan").also {
+                it.isDaemon = true
+                it.start()
+            }
         }
     }
 
@@ -123,6 +144,9 @@ class LanConnector(
     private fun run() {
         var backoff = timing.firstBackoffMillis
         while (isRunning()) {
+            if (finishIfExpiredBeforeAttempt()) {
+                return
+            }
             if (takeBackoffReset()) {
                 backoff = timing.firstBackoffMillis
             }
@@ -139,17 +163,26 @@ class LanConnector(
                     connection.close()
                     continue
                 }
-                current = connection
-                if (!isRunning()) {
+                val active = lock.withLock {
+                    if (!running) {
+                        false
+                    } else {
+                        current = connection
+                        true
+                    }
+                }
+                if (!active) {
                     connection.close()
-                    current = null
                     continue
                 }
                 events.state(LanState.CONNECTED)
                 val began = System.nanoTime()
                 deliver(connection)
                 connection.awaitClosed(Long.MAX_VALUE)
-                current = null
+                lock.withLock {
+                    current = null
+                    searchBegan = System.nanoTime()
+                }
                 if (!keepTrying()) {
                     val idle = lock.withLock {
                         val stop = pending == null
@@ -160,6 +193,7 @@ class LanConnector(
                     }
                     if (idle) {
                         events.state(LanState.IDLE)
+                        events.finished()
                         return
                     }
                     continue
@@ -168,8 +202,12 @@ class LanConnector(
                     backoff = timing.firstBackoffMillis
                     continue
                 }
+                val wait = remainingSearchMillis()
+                if (wait <= 0L && finishIfExpiredBeforeAttempt()) {
+                    return
+                }
                 events.state(LanState.SEARCHING)
-                pause(backoff)
+                pause(backoff.coerceAtMost(wait))
                 backoff = if (takeBackoffReset()) {
                     timing.firstBackoffMillis
                 } else {
@@ -178,19 +216,28 @@ class LanConnector(
                 continue
             }
             val paired = pairings.all().isNotEmpty()
+            var timedOut = false
             val exhausted = lock.withLock {
-                val none = pending == null && (!paired || !keepTrying())
+                timedOut = pending == null && !nudged && paired && keepTrying() && searchExpiredLocked()
+                val none = pending == null && (!paired || !keepTrying() || timedOut)
                 if (none) {
                     worker = null
                 }
                 none
             }
             if (exhausted) {
-                events.state(if (link != null || paired) LanState.FAILED else LanState.IDLE)
+                events.state(
+                    when {
+                        timedOut && link == null -> LanState.IDLE
+                        link != null || paired -> LanState.FAILED
+                        else -> LanState.IDLE
+                    },
+                )
+                events.finished()
                 return
             }
             events.state(if (link != null) LanState.FAILED else LanState.SEARCHING)
-            pause(backoff)
+            pause(backoff.coerceAtMost(remainingSearchMillis()))
             backoff = if (takeBackoffReset()) {
                 timing.firstBackoffMillis
             } else {
@@ -198,6 +245,7 @@ class LanConnector(
             }
         }
         lock.withLock { worker = null }
+        events.finished()
     }
 
     private fun pair(link: QrLink): LanConnection? {
@@ -237,7 +285,8 @@ class LanConnector(
             }
         }
         val names = known.associateBy { "gs-" + it.pc }
-        for ((name, address) in discovery.find(names.keys, timing.discoverMillis)) {
+        val discoverWait = remainingSearchMillis().coerceIn(1L, timing.discoverMillis)
+        for ((name, address) in discovery.find(names.keys, discoverWait)) {
             val pairing = names[name] ?: continue
             if (address.host == pairing.host && address.port == pairing.port) {
                 continue
@@ -305,7 +354,35 @@ class LanConnector(
         pending.also { pending = null }
     }
 
+    private fun finishIfExpiredBeforeAttempt(): Boolean {
+        val paired = pairings.all().isNotEmpty()
+        val stop = lock.withLock {
+            val done = running && pending == null && !nudged && (!paired || !keepTrying() || searchExpiredLocked())
+            if (done) {
+                worker = null
+            }
+            done
+        }
+        if (stop) {
+            events.state(LanState.IDLE)
+            events.finished()
+        }
+        return stop
+    }
+
+    private fun searchExpiredLocked(): Boolean =
+        System.nanoTime() - searchBegan >= TimeUnit.MILLISECONDS.toNanos(timing.searchMillis)
+
+    private fun remainingSearchMillis(): Long = lock.withLock {
+        val elapsed = System.nanoTime() - searchBegan
+        val left = TimeUnit.MILLISECONDS.toNanos(timing.searchMillis) - elapsed
+        if (left <= 0L) 0L else TimeUnit.NANOSECONDS.toMillis(left + 999_999L)
+    }
+
     private fun pause(millis: Long) {
+        if (millis <= 0L) {
+            return
+        }
         lock.withLock {
             if (running && !nudged && pending == null) {
                 try {
@@ -315,7 +392,6 @@ class LanConnector(
                     running = false
                 }
             }
-            nudged = false
         }
     }
 }

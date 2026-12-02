@@ -613,6 +613,7 @@ Expected<std::unique_ptr<CompanionChannel>, CompanionNotice> CompanionLink::esta
     }
     grantOverlay();
     grantCapture();
+    allowBackgroundStart();
     if (level >= kNotificationsSdk) {
         static_cast<void>(m_client.shell(
             m_serial, std::format("pm grant {} android.permission.POST_NOTIFICATIONS", kCompanionPackage)));
@@ -707,6 +708,15 @@ void CompanionLink::grantCapture()
     if (!checked || checked->out.find("PROJECT_MEDIA: allow") == std::string::npos) {
         log::info(kLog, "[{}] screen capture without asking could not be allowed over adb", m_serial);
     }
+}
+
+// Starting a foreground service from adb into a stopped companion process is refused by ActivityManager when
+// RUN_ANY_IN_BACKGROUND is not allow (seen as "default" on One UI / Android 17). Setting it to allow matches
+// the normal Optimized battery mode without exempting the app from Doze.
+void CompanionLink::allowBackgroundStart()
+{
+    static_cast<void>(
+        m_client.shell(m_serial, std::format("appops set {} RUN_ANY_IN_BACKGROUND allow", kCompanionPackage)));
 }
 
 void CompanionLink::openPermissionPage()
