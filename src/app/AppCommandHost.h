@@ -40,6 +40,7 @@ public:
     void endWireless(const QString& serial) override;
     void connectOverNetwork(const QString& serial, const QString& name) override;
     void setRecording(const QString& serial, bool on) override;
+    void saveScreenshot(const QString& serial) override;
     void showSystemPanel(const QString& serial, protocol::SystemPanelAction action) override;
 
 private:

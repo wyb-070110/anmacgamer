@@ -47,7 +47,8 @@ Item {
     readonly property var toolbarChoices: [
         { id: "keymap", text: qsTr("Key mapping") }, { id: "rotate", text: qsTr("Orientation") }, { id: "screen", text: qsTr("Turn the screen off") },
         { id: "volume", text: qsTr("Volume") }, { id: "tasks", text: qsTr("Tasks") },
-        { id: "record", text: qsTr("Record") }, { id: "panels", text: qsTr("Extension panels") },
+        { id: "record", text: qsTr("Record") }, { id: "screenshot", text: qsTr("Screenshot") },
+        { id: "panels", text: qsTr("Extension panels") },
         { id: "extensions", text: qsTr("Extension buttons") }, { id: "diagnostics", text: qsTr("Diagnostics") },
         { id: "fullScreen", text: qsTr("Full screen") }, { id: "onTop", text: qsTr("Keep on top") },
         { id: "pin", text: qsTr("Pin toolbar") }
@@ -541,6 +542,7 @@ Item {
     DeviceCommand { id: miniCommand; command: "device.mini" }
     DeviceCommand { id: latencyCommand; command: "device.measureLatency" }
     DeviceCommand { id: recordCommand; command: "mirror.record" }
+    DeviceCommand { id: screenshotCommand; command: "mirror.screenshot" }
     DeviceCommand { id: editKeymapCommand; command: "device.editKeymap" }
     DeviceCommand { id: settingsCommand; command: "device.settings" }
     DeviceCommand { id: disconnectCommand; command: "device.disconnect" }
@@ -1005,6 +1007,7 @@ Item {
                                                     || overlay.toolbarShows("volume")
                                                     || overlay.toolbarShows("tasks")
                                                     || overlay.toolbarShows("record")
+                                                    || overlay.toolbarShows("screenshot")
                                                     || extensionPanelsButton.visible
                                                     || (overlay.toolbarShows("extensions")
                                                         && overlay.toolbarButtons.length > 0)
@@ -1497,6 +1500,13 @@ Item {
             }
         }
 
+        CommandButton {
+            objectName: "screenshotButton"
+            visible: !toolbar.tight && overlay.toolbarShows("screenshot")
+            commandState: screenshotCommand
+            fallbackIcon: "image"
+        }
+
         ToolbarButton {
             id: extensionPanelsButton
 
@@ -1787,6 +1797,11 @@ Item {
                     objectName: "recordInMore"
                     commandState: recordCommand
                     visible: (toolbar.tight || !overlay.toolbarShows("record")) && commandState.enabled
+                }
+                CommandMenuItem {
+                    objectName: "screenshotInMore"
+                    commandState: screenshotCommand
+                    visible: (toolbar.tight || !overlay.toolbarShows("screenshot")) && commandState.enabled
                 }
                 MenuItem {
                     objectName: "recordingsInMore"

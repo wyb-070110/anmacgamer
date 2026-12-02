@@ -79,6 +79,7 @@ Platform.MenuBar {
         CommandItem { command: "device.screenOff" }
         CommandItem { command: "device.mute" }
         CommandItem { command: "mirror.record" }
+        CommandItem { command: "mirror.screenshot" }
         CommandItem { command: "device.files" }
         CommandItem { command: "device.measureLatency" }
         Platform.MenuSeparator {}

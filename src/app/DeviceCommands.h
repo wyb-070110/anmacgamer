@@ -83,6 +83,7 @@ public:
     virtual void endWireless(const QString& serial) = 0;
     virtual void connectOverNetwork(const QString&, const QString&) {}
     virtual void setRecording(const QString&, bool) {}
+    virtual void saveScreenshot(const QString&) {}
     virtual void showSystemPanel(const QString&, protocol::SystemPanelAction) {}
 };
 

@@ -5119,6 +5119,14 @@
         <translation>record recording capture video sound clip save mp4 replay test logic 录制 录像 录屏 视频 声音 片段 保存 回放 测试 逻辑</translation>
     </message>
     <message>
+        <source>Save a screenshot</source>
+        <translation>截图</translation>
+    </message>
+    <message>
+        <source>screenshot picture image capture snap save png still</source>
+        <translation>screenshot picture image capture snap save png still 截图 截屏 画面 图片 保存 照片</translation>
+    </message>
+    <message>
         <source>Turn on key mapping</source>
         <translation>打开键位</translation>
     </message>
@@ -11359,6 +11367,10 @@
     <message>
         <source>Record</source>
         <translation>录制</translation>
+    </message>
+    <message>
+        <source>Screenshot</source>
+        <translation>截图</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -22137,6 +22149,18 @@
     <message>
         <source>Show in folder</source>
         <translation>在文件夹中显示</translation>
+    </message>
+    <message>
+        <source>There is no picture to save yet</source>
+        <translation>还没有可保存的画面</translation>
+    </message>
+    <message>
+        <source>The screenshot could not be saved</source>
+        <translation>截图没能保存</translation>
+    </message>
+    <message>
+        <source>Screenshot saved</source>
+        <translation>截图已保存</translation>
     </message>
     <message>
         <source>No profile was in use while recording, so there is no logic to run on it</source>

@@ -26,6 +26,7 @@ When key mapping is on, your active profile's keys control the game instead. See
 | :volume-2: Volume | Mute or adjust phone sound on your Mac. The phone's physical volume keys do not change it while mirroring. |
 | :bot: Tasks | Start or stop automation [tasks](help:scripts) on this phone. |
 | Record | Record video, audio, and inputs. View clips under **More > Recordings…**. |
+| :image: Screenshot | Save the current picture as a full-size PNG in the recordings folder. Under **More** when it is not on the toolbar. |
 | :puzzle: Extension panels | Open side panels or buttons added by extensions. |
 | :activity: Diagnostics | Show live FPS, latency, and decoder stats. |
 | :maximize-2: Full screen | Fill the screen (<kbd>F11</kbd> to enter or exit). |

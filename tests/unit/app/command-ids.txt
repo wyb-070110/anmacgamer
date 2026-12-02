@@ -55,5 +55,6 @@ hub.tasks
 hub.extensions
 hub.settings
 mirror.record
+mirror.screenshot
 settings.search
 wireless.pair

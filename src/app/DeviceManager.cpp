@@ -47,6 +47,7 @@
 #include "TaskLibrary.h"
 #include "TouchBoxSession.h"
 #include "UsbPhones.h"
+#include "VisionSearch.h"
 #include "VisionWorkbench.h"
 
 #include <gs/adb/ServerLauncher.h>
@@ -3602,6 +3603,43 @@ void DeviceManager::setRecording(const QString& serial, bool on)
             row.mirror->showToast(problem, QStringLiteral("triangle-alert"));
         }
     }
+}
+
+void DeviceManager::saveScreenshot(const QString& serial)
+{
+    const int index = indexOf(serial);
+    if (index < 0 || m_recordings == nullptr) {
+        return;
+    }
+    Row& row = m_rows[static_cast<std::size_t>(index)];
+    if (row.mirror == nullptr) {
+        return;
+    }
+    const std::shared_ptr<media::FrameSnapshots> shots = noPictureOf(row) ? nullptr : shotsOf(row);
+    const std::shared_ptr<const media::LumaSnapshot> shot = shots != nullptr ? shots->capture(true) : nullptr;
+    const QImage picture = shot != nullptr ? pictureOf(*shot) : QImage();
+    if (picture.isNull()) {
+        row.mirror->showToast(tr("There is no picture to save yet"), QStringLiteral("triangle-alert"));
+        return;
+    }
+    const QDir folder(m_recordings->location());
+    const QString stem = recordingFolderName(row.name(), QDateTime::currentDateTime());
+    QString path = folder.filePath(stem + QStringLiteral(".png"));
+    for (int copy = 2; QFileInfo::exists(path); ++copy) {
+        path = folder.filePath(QStringLiteral("%1 (%2).png").arg(stem).arg(copy));
+    }
+    if (!folder.mkpath(QStringLiteral(".")) || !picture.save(path, "PNG")) {
+        qWarning("screenshot of %s was not saved to %s", qUtf8Printable(serial), qUtf8Printable(path));
+        row.mirror->showToast(tr("The screenshot could not be saved"), QStringLiteral("triangle-alert"));
+        return;
+    }
+    row.toastAction = [path] {
+        if (const Recordings* recordings = Recordings::instance()) {
+            recordings->showInFolder(path);
+        }
+    };
+    row.toastSecondAction = nullptr;
+    row.mirror->showToast(tr("Screenshot saved"), QStringLiteral("check"), tr("Show in folder"));
 }
 
 std::shared_ptr<RecordingTap> DeviceManager::tapOf(Row& row)

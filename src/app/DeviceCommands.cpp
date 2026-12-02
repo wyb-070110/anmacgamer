@@ -378,6 +378,14 @@ void addDeviceCommands(CommandTable& table, DeviceCommandHost& host, const UiReq
          .checked = [](const DeviceFacts& facts) { return facts.recording; },
          .run = [&host](const DeviceFacts& facts) { host.setRecording(facts.serial, !facts.recording); }});
     add(table, host,
+        {.id = "mirror.screenshot",
+         .title = GS_TRANSLATE_NOOP("Commands", "Save a screenshot"),
+         .keywords = GS_TRANSLATE_NOOP("Commands", "screenshot picture image capture snap save png still"),
+         .icon = "image",
+         .scope = CommandScope::Mirror,
+         .enabled = [](const DeviceFacts& facts) { return facts.connected && !facts.noPicture; },
+         .run = [&host](const DeviceFacts& facts) { host.saveScreenshot(facts.serial); }});
+    add(table, host,
         {.id = "device.toolbar",
          .title = GS_TRANSLATE_NOOP("Commands", "Show or hide the toolbar"),
          .keywords = GS_TRANSLATE_NOOP("Commands", "toolbar title bar buttons show hide"),
