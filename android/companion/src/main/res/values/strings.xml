@@ -10,6 +10,7 @@
     <string name="home_looking">Looking for your computer</string>
     <string name="home_connected_for">Connected for %s</string>
     <string name="home_waiting">anmacgamer on the computer is starting the connection.</string>
+    <string name="home_stopped">Stopped looking for the computer to save battery. Tap Connect to look again.</string>
     <string name="home_idle">Mirror this phone in anmacgamer over USB debugging, or scan the code in anmacgamer\'s control window to connect over Wi-Fi.</string>
     <string name="home_older_computer">anmacgamer on this computer is older: switches changed here are kept and sent to a computer that can take them.</string>
     <string name="home_not_sent">Sent when the computer connects</string>
@@ -99,6 +100,7 @@
     <string name="lan_failed">Could not connect. Check that the computer and this phone are on the same Wi-Fi and that the Mac allows anmacgamer on the local network (System Settings > Privacy &amp; Security > Local Network).</string>
     <string name="lan_scan">Scan to connect</string>
     <string name="lan_connect">Connect now</string>
+    <string name="tile_connect">Connect to computer</string>
     <string name="ime_typing">Typing with the computer\'s keyboard</string>
     <string name="ime_typing_top">Typing with the computer\'s keyboard · tap for the phone\'s keyboard</string>
     <string name="ime_waiting">The computer is not connected. Tap to go back to the phone\'s keyboard.</string>

@@ -16,11 +16,13 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
@@ -321,6 +323,97 @@ class LanConnectorTest {
         }
     }
 
+    @Test
+    fun searchingStopsAfterSearchMillisAndRestartsOnNudgeAndStart() {
+        FakeComputer(key, pc).use { computer ->
+            val gonePort = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+            val store = MemoryPairings(listOf(Pairing(Hex.encode(pc), Hex.encode(key), "127.0.0.1", gonePort)))
+            val windowTiming = timing.copy(
+                discoverMillis = 30,
+                firstBackoffMillis = 30,
+                mostBackoffMillis = 60,
+                searchMillis = 150,
+            )
+            val events = Recorder()
+            val delivered = LinkedBlockingQueue<LanConnection>()
+            val asked = LinkedBlockingQueue<Set<String>>()
+            val wasSearching = AtomicBoolean()
+            val offered = AtomicReference<LanAddress?>(null)
+            lateinit var holder: LanConnector
+            val discovery = Discovery { names, _ ->
+                wasSearching.set(holder.isSearching())
+                asked.put(names)
+                val target = offered.get()
+                if (target != null) mapOf("gs-" + Hex.encode(pc) to target) else emptyMap()
+            }
+            LanConnector(store, discovery, { delivered.put(it) }, events, windowTiming).use { connector ->
+                holder = connector
+                connector.start(null)
+                assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+                assertNotNull(events.finished.poll(2, TimeUnit.SECONDS))
+                assertTrue(wasSearching.get())
+                assertFalse(connector.isSearching())
+                assertTrue(events.reaches(LanState.IDLE))
+                asked.clear()
+                assertNull(asked.poll(120, TimeUnit.MILLISECONDS))
+
+                wasSearching.set(false)
+                connector.nudge()
+                assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+                assertNotNull(events.finished.poll(2, TimeUnit.SECONDS))
+                assertTrue(wasSearching.get())
+                assertFalse(connector.isSearching())
+                asked.clear()
+                assertNull(asked.poll(120, TimeUnit.MILLISECONDS))
+
+                offered.set(LanAddress("127.0.0.1", computer.port))
+                connector.start(null)
+                val joined = delivered.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("start did not restart search")
+                computer.next()
+                offered.set(null)
+                connector.stop()
+                joined.close()
+            }
+        }
+    }
+
+    @Test
+    fun aConnectionThatEndsStartsANewSearchWindow() {
+        val windowTiming = timing.copy(
+            discoverMillis = 30,
+            firstBackoffMillis = 30,
+            mostBackoffMillis = 60,
+            searchMillis = 150,
+        )
+        val events = Recorder()
+        val delivered = LinkedBlockingQueue<LanConnection>()
+        val asked = LinkedBlockingQueue<Set<String>>()
+        val discovery = Discovery { names, _ ->
+            asked.put(names)
+            emptyMap()
+        }
+        FakeComputer(key, pc).use { computer ->
+            val store = MemoryPairings(listOf(Pairing(Hex.encode(pc), Hex.encode(key), "127.0.0.1", computer.port)))
+            LanConnector(store, discovery, { delivered.put(it) }, events, windowTiming).use { connector ->
+                connector.start(null)
+                val live = delivered.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("nothing was delivered")
+                computer.next()
+                assertTrue(connector.isConnected)
+                assertFalse(connector.isSearching())
+                assertNull(events.finished.poll(220, TimeUnit.MILLISECONDS))
+
+                asked.clear()
+                computer.close()
+                live.close()
+                assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+                assertNotNull(events.finished.poll(2, TimeUnit.SECONDS))
+                assertFalse(connector.isSearching())
+                asked.clear()
+                assertNull(asked.poll(120, TimeUnit.MILLISECONDS))
+            }
+        }
+    }
+
     private fun hello() = Messages.CompanionHello().also {
         it.version = Constants.COMPANION_VERSION
         it.token = ByteArray(0)
@@ -345,6 +438,7 @@ class LanConnectorTest {
     private class Recorder : LanConnector.Events {
         val states = LinkedBlockingQueue<LanState>()
         val pairings = LinkedBlockingQueue<Pairing>()
+        val finished = LinkedBlockingQueue<Unit>()
 
         override fun state(state: LanState) {
             states.put(state)
@@ -352,6 +446,10 @@ class LanConnectorTest {
 
         override fun paired(pairing: Pairing) {
             pairings.put(pairing)
+        }
+
+        override fun finished() {
+            finished.put(Unit)
         }
 
         fun reaches(wanted: LanState): Boolean {

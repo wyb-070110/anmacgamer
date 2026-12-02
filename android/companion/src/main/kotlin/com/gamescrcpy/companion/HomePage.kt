@@ -315,11 +315,13 @@ class HomePage(private val shell: Shell) {
             clock.stop()
             clock.visibility = View.GONE
         }
+        val paired = PairingStore(context).all().isNotEmpty()
         val explanation = when {
             connected -> 0
             searching -> R.string.lan_searching
             lan == LanState.FAILED -> R.string.lan_failed
             CompanionState.listening -> R.string.home_waiting
+            paired -> R.string.home_stopped
             else -> R.string.home_idle
         }
         note.visibility = if (explanation == 0) View.GONE else View.VISIBLE
@@ -327,7 +329,6 @@ class HomePage(private val shell: Shell) {
             note.setText(explanation)
         }
         older.visibility = if (connected && computer == null) View.VISIBLE else View.GONE
-        val paired = PairingStore(context).all().isNotEmpty()
         scan.visibility = if (connected) View.GONE else View.VISIBLE
         again.visibility = if (paired && !CompanionState.lanConnected && !searching) View.VISIBLE else View.GONE
         stop.visibility = if (connected || waiting) View.VISIBLE else View.GONE

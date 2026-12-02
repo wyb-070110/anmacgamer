@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -21,6 +22,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import androidx.annotation.RequiresApi
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -119,9 +121,7 @@ class CompanionService : Service(), ProjectionHost {
         goForeground()
         val token = Tokens.parse(intent?.getStringExtra(EXTRA_TOKEN))
         if (token == null) {
-            if (server == null && lanServer == null) {
-                stopSelf(startId)
-            }
+            stopIfIdle()
             return START_NOT_STICKY
         }
         val running = server?.takeUnless { it.ended } ?: open()
@@ -162,6 +162,7 @@ class CompanionService : Service(), ProjectionHost {
         main.removeCallbacksAndMessages(null)
         CompanionState.update(listening = false, connected = false)
         CompanionState.updateLan(LanState.IDLE, connected = false)
+        refreshTile()
         super.onDestroy()
     }
 
@@ -249,6 +250,7 @@ class CompanionService : Service(), ProjectionHost {
             server.run()
             if (mirror === server) {
                 mirror = null
+                main.post { stopIfIdle() }
             }
         }
     }
@@ -336,9 +338,10 @@ class CompanionService : Service(), ProjectionHost {
 
     private fun stopIfIdle() {
         val local = server?.takeUnless { it.ended }
-        val remote = lanServer?.takeUnless { it.ended }
-        if (local == null && remote == null) {
-            stopSelfResult(lastStartId)
+        val activeConnector = connector
+        val lanBusy = activeConnector != null && (activeConnector.isSearching() || activeConnector.isConnected)
+        if (local == null && !CompanionState.lanConnected && !lanBusy && mirror == null) {
+            stopSelf()
         }
     }
 
@@ -550,6 +553,10 @@ class CompanionService : Service(), ProjectionHost {
         startForeground(NOTIFICATION_ID, notification, type)
     }
 
+    private fun refreshTile() {
+        runCatching { TileService.requestListeningState(this, ComponentName(this, ConnectTileService::class.java)) }
+    }
+
     private inner class ServerEvents : CompanionServer.Events {
         var owner: CompanionServer? = null
 
@@ -558,6 +565,7 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner === server) {
                     CompanionState.update(listening = true, connected = connected)
                     refreshNotification()
+                    refreshTile()
                 }
             }
         }
@@ -567,11 +575,15 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner !== server) {
                     return@post
                 }
+                server = null
                 CompanionState.update(listening = false, connected = false)
-                if (lanServer == null && sync.values.autoConnect && PairingStore(this@CompanionService).all().isNotEmpty()) {
+                refreshTile()
+                if (!CompanionState.lanConnected && sync.values.autoConnect &&
+                    PairingStore(this@CompanionService).all().isNotEmpty()
+                ) {
                     startLan(null)
-                } else if (lanServer == null) {
-                    stopSelfResult(lastStartId)
+                } else {
+                    stopIfIdle()
                 }
             }
         }
@@ -585,6 +597,10 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner === lanServer) {
                     CompanionState.updateLan(CompanionState.lan, connected)
                     refreshNotification()
+                    refreshTile()
+                    if (!connected) {
+                        stopIfIdle()
+                    }
                 }
             }
         }
@@ -601,6 +617,14 @@ class CompanionService : Service(), ProjectionHost {
         }
 
         override fun paired(pairing: Pairing) = Unit
+
+        override fun finished() {
+            main.post {
+                if (owner === lanServer) {
+                    stopIfIdle()
+                }
+            }
+        }
     }
 
     companion object {
