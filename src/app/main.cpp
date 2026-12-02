@@ -6,6 +6,7 @@
 #include "AppCommandHost.h"
 #include "AppEvents.h"
 #include "AppSettings.h"
+#include "AppUpdater.h"
 #include "Commands.h"
 #include "ComponentDefaults.h"
 #include "ComponentLibrary.h"
@@ -774,6 +775,7 @@ int main(int argc, char* argv[])
         gs::app::aiScriptHooks(settings, assistant, extensions, gs::app::mcpDevicesOf(devices).frames), mcpClock);
     aiScripts.offerService();
 
+    gs::app::AppUpdater updater(!parser.isSet(smokeTest) && !parser.isSet(gallery));
     gs::app::OfflineNetworkFactory offlineNetwork;
     QQmlApplicationEngine engine;
     devices.setQmlEngine(&engine);
@@ -820,6 +822,7 @@ int main(int argc, char* argv[])
     }
     if (!parser.isSet(smokeTest) && !parser.isSet(gallery)) {
         extensionUpdates.checkWhenDue();
+        QMetaObject::invokeMethod(&updater, [&updater] { updater.start(); }, Qt::QueuedConnection);
     }
     if (parser.isSet(profile)) {
         loadInputProfile(devices, parser.value(profile));

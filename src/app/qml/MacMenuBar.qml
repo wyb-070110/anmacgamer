@@ -39,6 +39,13 @@ Platform.MenuBar {
             command: "app.about"
             role: Platform.MenuItem.AboutRole
         }
+        Platform.MenuItem {
+            text: qsTr("Check for Updates…")
+            role: Platform.MenuItem.ApplicationSpecificRole
+            visible: AppUpdater.available
+            enabled: AppUpdater.canCheck
+            onTriggered: AppUpdater.checkForUpdates()
+        }
         CommandItem {
             command: "hub.settings"
             role: Platform.MenuItem.PreferencesRole

@@ -116,6 +116,10 @@ if(GS_BUILD_APP)
 
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     set(gs_licenses_dir "${CMAKE_CURRENT_BINARY_DIR}/licenses")
+    set(gs_licenses_sparkle "")
+    if(APPLE AND EXISTS "${GS_SPARKLE_DIR}/Sparkle.framework")
+        set(gs_licenses_sparkle "${GS_SPARKLE_DIR}")
+    endif()
     add_custom_command(
         OUTPUT "${gs_licenses_dir}/licenses.json" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses/README.txt"
         COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/gen_licenses.py"
@@ -124,6 +128,7 @@ if(GS_BUILD_APP)
             --qt-version "${Qt6_VERSION}"
             --msvc-version "${MSVC_VERSION}"
             --platform-tools "${PROJECT_SOURCE_DIR}/packaging/adb.json"
+            --sparkle "${gs_licenses_sparkle}"
             --json "${gs_licenses_dir}/licenses.json"
             --folder "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses"
             --depfile "${gs_licenses_dir}/licenses.d"

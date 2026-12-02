@@ -16,6 +16,42 @@
         <translation>面向 macOS 的安卓投屏、键位映射与自动化工具。以 Apache License 2.0 开源。</translation>
     </message>
     <message>
+        <source>Updates</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Last checked %1</source>
+        <translation>上次检查：%1</translation>
+    </message>
+    <message>
+        <source>Not checked yet</source>
+        <translation>还没有检查过</translation>
+    </message>
+    <message>
+        <source>Check now…</source>
+        <translation>立即检查…</translation>
+    </message>
+    <message>
+        <source>Check automatically</source>
+        <translation>自动检查</translation>
+    </message>
+    <message>
+        <source>Looks for a new version once a day.</source>
+        <translation>每天检查一次有没有新版本。</translation>
+    </message>
+    <message>
+        <source>Download and install automatically</source>
+        <translation>自动下载并安装</translation>
+    </message>
+    <message>
+        <source>Downloads a new version in the background and installs it when anmacgamer quits.</source>
+        <translation>在后台下载新版本，并在 anmacgamer 退出时安装。</translation>
+    </message>
+    <message>
         <source>Diagnostics</source>
         <translation>诊断信息</translation>
     </message>
@@ -10304,6 +10340,10 @@
     <message>
         <source>anmacgamer</source>
         <translation>anmacgamer</translation>
+    </message>
+    <message>
+        <source>Check for Updates…</source>
+        <translation>检查更新…</translation>
     </message>
     <message>
         <source>File</source>

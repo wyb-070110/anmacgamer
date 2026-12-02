@@ -27,7 +27,8 @@
     <key>CFBundleShortVersionString</key>
     <string>${PROJECT_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>${PROJECT_VERSION}</string>
+    <string>${GS_BUILD_NUMBER}</string>
+    ${GS_UPDATE_PLIST_KEYS}
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

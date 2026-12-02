@@ -77,6 +77,70 @@ Column {
     }
 
     SettingCard {
+        objectName: "updatesCard"
+        visible: AppUpdater.available
+        title: qsTr("Updates")
+        note: qsTr("Build %1").arg(AppUpdater.buildNumber)
+        iconName: "refresh-cw"
+        tone: "azure"
+
+        SettingsRow {
+            width: parent ? parent.width : implicitWidth
+            title: qsTr("Check for updates")
+            description: AppUpdater.lastCheck.getTime() > 0
+                         ? qsTr("Last checked %1").arg(AppUpdater.lastCheck.toLocaleString(Qt.locale(), Locale.ShortFormat))
+                         : qsTr("Not checked yet")
+
+            Button {
+                objectName: "checkForUpdates"
+                text: qsTr("Check now…")
+                iconName: "refresh-cw"
+                enabled: AppUpdater.canCheck
+                onClicked: AppUpdater.checkForUpdates()
+            }
+        }
+
+        SettingsRow {
+            width: parent ? parent.width : implicitWidth
+            divider: true
+            title: qsTr("Check automatically")
+            description: qsTr("Looks for a new version once a day.")
+
+            Switch {
+                id: automaticChecks
+
+                objectName: "automaticChecks"
+                checked: AppUpdater.automaticChecks
+                Accessible.name: qsTr("Check automatically")
+                onToggled: {
+                    AppUpdater.automaticChecks = automaticChecks.checked
+                    automaticChecks.checked = Qt.binding(() => AppUpdater.automaticChecks)
+                }
+            }
+        }
+
+        SettingsRow {
+            width: parent ? parent.width : implicitWidth
+            divider: true
+            title: qsTr("Download and install automatically")
+            description: qsTr("Downloads a new version in the background and installs it when anmacgamer quits.")
+
+            Switch {
+                id: automaticDownloads
+
+                objectName: "automaticDownloads"
+                enabled: AppUpdater.automaticChecks
+                checked: AppUpdater.automaticDownloads
+                Accessible.name: qsTr("Download and install automatically")
+                onToggled: {
+                    AppUpdater.automaticDownloads = automaticDownloads.checked
+                    automaticDownloads.checked = Qt.binding(() => AppUpdater.automaticDownloads)
+                }
+            }
+        }
+    }
+
+    SettingCard {
         objectName: "diagnosticsCard"
         visible: true
 

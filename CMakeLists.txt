@@ -18,6 +18,8 @@ list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 
 option(GS_BUILD_APP "Build the Qt Quick application (requires Qt 6.10)" ON)
 option(GS_BUILD_TESTS "Build the unit tests" ON)
+# Sparkle, the framework anmacgamer.app updates itself with (tools/fetch_sparkle.sh; src/app/CMakeLists.txt).
+set(GS_SPARKLE_DIR "${PROJECT_SOURCE_DIR}/deps/macos/Sparkle" CACHE PATH "Folder holding Sparkle.framework")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
