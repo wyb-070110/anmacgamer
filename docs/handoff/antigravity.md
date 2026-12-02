@@ -367,3 +367,27 @@
     - **内置帮助无 `NuoRan` 核验**：内置帮助通过 Qt 资源 `help_articles`（`qrc_help_articles.cpp`）编译进 `Contents/MacOS/anmacgamer`；检查 `src/app/help/`（含 `en/touch-box.md`、`zh_CN/touch-box.md`）与 `sdk/docs/`、`Contents/Resources/`、`build/mac-release/src/app/.qt/rcc/qrc_help_articles.cpp`（原始字节及 zlib 解压块）以及 `Contents/MacOS/anmacgamer` 二进制全文，`NuoRan` 匹配数均为 `0`。
     - **冒烟测试**：使用独立临时 `GS_DATA_DIR` 运行 `--smoke-test --demo-device tests/data/video/emulator_h264.media`，加载 `gamescrcpy.games 1.0.2` 并硬解 `h264 288x640`，退出码 `0`（未触碰用户运行实例与数据目录；未打标签、未 push、未发布）。
 - **状态**：**可合并（ready to merge）**
+
+
+---
+
+## [2026-12-02] A13: companion start over adb, bounded Wi-Fi search
+
+**Part 1 (`e3ff33b`)** — Cause (from the task): adb's foreground-service start into a stopped companion is refused while `RUN_ANY_IN_BACKGROUND` is `default`. Change: `CompanionLink::allowBackgroundStart()` runs `appops set com.gamescrcpy.companion RUN_ANY_IN_BACKGROUND allow` after `grantCapture()`, before the start (no deviceidle whitelist). `tests/unit/app/CompanionLinkTests.cpp`: ordered command list updated (16 commands after stop), new check that the appops set comes before `am start-foreground-service`. `CompanionLinkTests.cpp` was not built on macOS at all, so `tests/PortProbe.cmake` now builds it as `gs_companion_link_tests` (CompanionLink, CompanionShots, Settings).
+
+**Part 2 (`e68bdaf`, companion 2.3.4 / versionCode 12)**
+- `LanConnector`: `Timing.searchMillis = 120_000`; window restarts on `start()`, `nudge()` and when a connection ends; when it runs out with no QR link the worker ends and calls new `Events.finished()`; `isSearching()` (under the lock) and `isConnected` added; discovery/backoff waits are capped to the window.
+- `CompanionService`: `stopIfIdle()` stops the service when no adb server, no LAN connection, no connector search and no mirror remain; called from `finished()`, LAN disconnect, adb end and mirror end.
+- New `ConnectTileService` (Quick Settings tile "Connect to computer" / "连接电脑", `BIND_QUICK_SETTINGS_TILE`, icon `ic_computer`): paired → `startForegroundService(ACTION_CONNECT)`, refused or unpaired → `startActivityAndCollapse` (PendingIntent on API 34+); active while connected.
+- Home page: paired, not connected, not searching → new `home_stopped` note (en + zh) instead of `home_idle`.
+- Tests: `LanConnectorTest` (search stops after `searchMillis` with an empty discovery; `nudge()`/`start()` restart it; a connection that ends opens a new window), `CompanionManifestTest` (tile declaration).
+- Not done, as the task says: waking the companion on AOA cable plug.
+
+**Checks**
+- `gs_companion_link_tests`: 23/23 pass. `cmake --build --preset mac-app` + `ctest`: **177/177 pass** (2 phone tests skipped).
+- `check_source_rules.py`: 7 violations, identical to the main line (CompanionLink.cpp sleep in `launch()`, MirrorInputItem, PhoneScreenWatch, 2 QML files); none from this change.
+- **NOT verified: the Android side.** `gradlew ... --offline` fails at configuration: plugin `com.android.application:9.1.0` is not in `~/.gradle` (only AGP 8.7.3 is cached), and I may not download. So the Kotlin changes (LanConnector, CompanionService, ConnectTileService, HomePage, strings, manifest, tests) were never compiled, linted or run; the new timing tests may need adjusting. Please run `:companion:testDebugUnitTest :companion:lintDebug :companion:assembleDebug` where AGP 9.1.0 is available. The bundled `gs-companion.apk` in the app is therefore still 2.3.3.
+
+**For Claude / the user:** phone test after the Android build passes: wireless debugging, companion not running → the Mac must start it; leave the phone unconnected 2 minutes → notification gone. I did not touch the phone.
+
+Status: Mac part ready to merge; Android part needs a build check first.
