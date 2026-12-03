@@ -391,3 +391,48 @@
 **For Claude / the user:** phone test after the Android build passes: wireless debugging, companion not running → the Mac must start it; leave the phone unconnected 2 minutes → notification gone. I did not touch the phone.
 
 Status: Mac part ready to merge; Android part needs a build check first.
+
+---
+
+## [2026-12-03] A15: companion 2.3.5 — `GsLan` logging and bounded 2-minute search window
+
+**Cause**
+- `CompanionService.watchNetwork()` registered a default `NetworkCallback` whose `onAvailable` unconditionally called `connector.nudge()`, resetting `searchBegan`, setting `nudged = true`, and resetting backoff to `2 s` on initial callback replay and whenever Android / Clash VPN re-announced the default network (matching the ~3 s `TcpMetricsLogger` connect cadence with no backoff).
+- In `LanConnector`, any closed connection (even `< stableMillis`) and any repeated `start(null)` / `ACTION_CONNECT` while already searching also reset `searchBegan`, and `reconnect()` continued trying remaining endpoints/discovery after `searchMillis` had already elapsed.
+
+**Changes (`2.3.5` / `versionCode 13`)**
+- `LanConnector.kt` (`GsLanLog` + `LanConnector` + `NsdDiscovery`):
+  - Added `GsLanLog` (`android.util.Log.i("GsLan", …)`, PC IDs truncated to 6 hex chars, never logging keys or tokens) covering: window (re)start and reason (`start`, `start(pair host:port)`, `nudge`, `nudge(net=<id>, prev=<id|none>)`, `connection ended after <N>ms (>=stable <M>ms)`), skipped triggers (`start ignored: already searching/connected`, `network available net=<id>: already default, nudge skipped`, `connection ended after <N>ms (<stable <M>ms): … window not restarted`), each attempt's endpoint, outcome (`joined`, `other-pc(<6hex>)`, `failed(<reason>)`) and ms, discovery summary with 6-hex PC IDs (plus NSD errors), `window expired`, and `worker finished`.
+  - Connections ending before `Timing.stableMillis` (`10_000 ms`) no longer reset `searchBegan`; only stable connections (`>= stableMillis`) start a new search window.
+  - Added `seedNetwork` / `onNetworkAvailable` / `onNetworkLost` tracking `lastNetwork`: `onAvailable` for the already-default network skips `nudge()`; a real network change (or recovery after `onLost`) updates `lastNetwork` and nudges with the network ID.
+  - `start(null)` while already searching (or already connected) no longer extends `searchBegan` or resets `nudged`/backoff; when idle/stopped, the Quick Settings tile, Connect button, and opening `MainActivity` still start a full `searchMillis` window, and QR pairing (`start(link)`) always pairs immediately. `reconnect()` also stops once `searchMillis` expires.
+- `CompanionService.kt`:
+  - `watchNetwork()` seeds `connector` with `connectivity.activeNetwork` and forwards `onAvailable` / `onLost` to `connector`.
+  - Logged service commands (`ACTION_STOP`, `ACTION_PAIR valid=…`, `ACTION_CONNECT`, `adb tokenValid=…`), `syncChanged`, `local server ended`, `service destroyed`, and `stopIfIdle` decisions (`stopping service (idle)` vs `kept alive by <localServer|stateLanConnected|connectorSearching|connectorConnected|mirror>`).
+- `android/companion/build.gradle.kts`: bumped to `versionName = "2.3.5"`, `versionCode = 13`.
+
+**Tests & checks**
+- `LanConnectorTest.kt` — 4 new tests (the 3 window tests all failed before the fix and pass after; `aConnectionThatEndsStartsANewSearchWindow` updated to `stableMillis = 100` so the 220 ms session is stable):
+  - `aConnectionEndingBeforeStableMillisDoesNotRestartTheSearchWindow`
+  - `onAvailableForTheCurrentDefaultNetworkDoesNotNudgeButANewNetworkDoes`
+  - `repeatedStartNullWhileAlreadySearchingDoesNotExtendTheSearchWindow`
+  - `gsLanLogRecordsLifecycleAndShortPcIdsWithoutKeysOrTokens`
+- `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=~/Library/Android/sdk ./gradlew :companion:testDebugUnitTest :companion:assembleDebug --offline`:
+  - `:companion:assembleDebug`: **PASS** (`android/companion/build/outputs/apk/debug/companion-debug.apk`, `2.3.5` / `versionCode 13`).
+  - `:companion:testDebugUnitTest`: **89/90 pass** (`LanConnectorTest` **17/17 pass**); only failure is the known main-line `MirrorServerTest.closingAChannelFlushesControlFramesQueuedBeforeClose`.
+- `python3 tools/check_source_rules.py`: 0 violations in `android/` (same 7 pre-existing main-line violations in `src/`). Touching the phone: none.
+
+**Phone test reading for Claude (ask the user first)**
+1. With the Mac app quit, install the debug APK, clear logcat, start `MainActivity`, and watch `GsLan` for ~150 s without touching the phone:
+   ```bash
+   adb install -r android/companion/build/outputs/apk/debug/companion-debug.apk
+   adb logcat -c
+   adb shell am start -n com.gamescrcpy.companion/.MainActivity
+   adb logcat -v time -s GsLan
+   ```
+2. Expected `GsLan` sequence:
+   - `t ≈ 0 s`: `service command: ACTION_CONNECT` → `network initial default net=<N>` → `window started: reason=start searchMs=120000`, followed by `network available net=<N>: already default, nudge skipped`.
+   - `0..120 s`: `attempt stored pc=<6hex> endpoint=… -> failed(…) in ~3000ms` and `discovery: […] wanted=[…]`, with exponential backoff (`2 s → 4 s → 8 s → 16 s → 30 s`) instead of continuous ~3 s connects. Any repeated `onAvailable` for the same network logs `already default, nudge skipped`; any real VPN/Wi-Fi `Network` switch logs `window restarted: reason=nudge(net=<B>, prev=<A>)`; any repeated `ACTION_CONNECT` logs `start ignored: already searching remainingMs=…`; any short-lived connection logs `(<stable 10000ms): … window not restarted`.
+   - `t ≈ 120 s`: `window expired after 120…ms (limit=120000ms)` → `worker finished: state=IDLE reason=window-expired` → `stopIfIdle: stopping service (idle)` → `service destroyed`, and the `正在找电脑` notification disappears (or if anything kept it alive, `stopIfIdle: kept alive by …` names the exact condition).
+
+Status: Ready to merge and verify on the phone (with user permission).

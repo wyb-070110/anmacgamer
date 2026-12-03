@@ -383,6 +383,7 @@ class LanConnectorTest {
             discoverMillis = 30,
             firstBackoffMillis = 30,
             mostBackoffMillis = 60,
+            stableMillis = 100,
             searchMillis = 150,
         )
         val events = Recorder()
@@ -411,6 +412,157 @@ class LanConnectorTest {
                 asked.clear()
                 assertNull(asked.poll(120, TimeUnit.MILLISECONDS))
             }
+        }
+    }
+
+    @Test
+    fun aConnectionEndingBeforeStableMillisDoesNotRestartTheSearchWindow() {
+        val windowTiming = timing.copy(
+            discoverMillis = 30,
+            firstBackoffMillis = 30,
+            mostBackoffMillis = 60,
+            stableMillis = 5_000,
+            searchMillis = 160,
+        )
+        val events = Recorder()
+        FakeComputer(key, pc).use { computer ->
+            val store = MemoryPairings(listOf(Pairing(Hex.encode(pc), Hex.encode(key), "127.0.0.1", computer.port)))
+            LanConnector(store, Discovery { _, _ -> emptyMap() }, { it.close() }, events, windowTiming).use { connector ->
+                connector.start(null)
+                assertNotNull(events.finished.poll(600, TimeUnit.MILLISECONDS))
+                assertFalse(connector.isSearching())
+                assertTrue(events.reaches(LanState.IDLE))
+            }
+        }
+    }
+
+    @Test
+    fun onAvailableForTheCurrentDefaultNetworkDoesNotNudgeButANewNetworkDoes() {
+        val gonePort = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        val store = MemoryPairings(listOf(Pairing(Hex.encode(pc), Hex.encode(key), "127.0.0.1", gonePort)))
+        val windowTiming = timing.copy(
+            discoverMillis = 30,
+            firstBackoffMillis = 30,
+            mostBackoffMillis = 60,
+            searchMillis = 160,
+        )
+        val events = Recorder()
+        val asked = LinkedBlockingQueue<Set<String>>()
+        val currentNetwork = AtomicReference("net-102")
+        lateinit var holder: LanConnector
+        val discovery = Discovery { names, _ ->
+            holder.onNetworkAvailable(currentNetwork.get())
+            asked.put(names)
+            emptyMap()
+        }
+        LanConnector(store, discovery, { it.close() }, events, windowTiming).use { connector ->
+            holder = connector
+            connector.seedNetwork("net-102")
+            connector.start(null)
+            assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+            assertNotNull(events.finished.poll(600, TimeUnit.MILLISECONDS))
+            assertFalse(connector.isSearching())
+
+            asked.clear()
+            connector.onNetworkAvailable("net-102")
+            assertNull(asked.poll(120, TimeUnit.MILLISECONDS))
+            assertFalse(connector.isSearching())
+
+            currentNetwork.set("net-103")
+            connector.onNetworkAvailable("net-103")
+            assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+            assertNotNull(events.finished.poll(600, TimeUnit.MILLISECONDS))
+            assertFalse(connector.isSearching())
+
+            asked.clear()
+            connector.onNetworkLost("net-103")
+            connector.onNetworkAvailable("net-103")
+            assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+            assertNotNull(events.finished.poll(600, TimeUnit.MILLISECONDS))
+            assertFalse(connector.isSearching())
+        }
+    }
+
+    @Test
+    fun repeatedStartNullWhileAlreadySearchingDoesNotExtendTheSearchWindow() {
+        FakeComputer(key, pc).use { computer ->
+            val gonePort = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+            val store = MemoryPairings(listOf(Pairing(Hex.encode(pc), Hex.encode(key), "127.0.0.1", gonePort)))
+            val windowTiming = timing.copy(
+                discoverMillis = 30,
+                firstBackoffMillis = 30,
+                mostBackoffMillis = 60,
+                searchMillis = 160,
+            )
+            val events = Recorder()
+            val delivered = LinkedBlockingQueue<LanConnection>()
+            val asked = LinkedBlockingQueue<Set<String>>()
+            val offered = AtomicReference<LanAddress?>(null)
+            lateinit var holder: LanConnector
+            val discovery = Discovery { names, _ ->
+                holder.start(null)
+                asked.put(names)
+                val target = offered.get()
+                if (target != null) mapOf("gs-" + Hex.encode(pc) to target) else emptyMap()
+            }
+            LanConnector(store, discovery, { delivered.put(it) }, events, windowTiming).use { connector ->
+                holder = connector
+                connector.start(null)
+                assertNotNull(asked.poll(2, TimeUnit.SECONDS))
+                assertNotNull(events.finished.poll(600, TimeUnit.MILLISECONDS))
+                assertFalse(connector.isSearching())
+
+                offered.set(LanAddress("127.0.0.1", computer.port))
+                connector.start(null)
+                val joined = delivered.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("explicit start after expiry did not search")
+                computer.next()
+                connector.stop()
+                joined.close()
+            }
+        }
+    }
+
+    @Test
+    fun gsLanLogRecordsLifecycleAndShortPcIdsWithoutKeysOrTokens() {
+        val lines = LinkedBlockingQueue<String>()
+        GsLanLog.sink = { lines.offer(it) }
+        try {
+            FakeComputer(key, pc).use { computer ->
+                val gonePort = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+                val windowTiming = timing.copy(
+                    discoverMillis = 20,
+                    firstBackoffMillis = 20,
+                    mostBackoffMillis = 40,
+                    stableMillis = 5_000,
+                    searchMillis = 120,
+                )
+                val events = Recorder()
+                val store = MemoryPairings()
+                val secretToken = "tok_secret_99"
+                LanConnector(store, Discovery { _, _ -> emptyMap() }, { it.close() }, events, windowTiming).use { connector ->
+                    connector.start(QrLink("127.0.0.1", computer.port, secretToken, key))
+                    computer.next()
+                    computer.close()
+                    store.remember(Pairing(Hex.encode(pc), Hex.encode(key), "127.0.0.1", gonePort))
+                    assertNotNull(events.finished.poll(2, TimeUnit.SECONDS))
+                }
+                val logged = ArrayList<String>().also { lines.drainTo(it) }
+                val joined = logged.joinToString("\n")
+                val fullPc = Hex.encode(pc)
+                val shortPc = fullPc.take(6)
+                val fullKey = Hex.encode(key)
+                assertTrue(logged.any { "window started: reason=start(pair 127.0.0.1:${computer.port})" in it }, joined)
+                assertTrue(logged.any { "attempt pair endpoint=127.0.0.1:${computer.port} -> joined pc=$shortPc" in it }, joined)
+                assertTrue(logged.any { "connection ended after " in it && "pc=$shortPc" in it }, joined)
+                assertTrue(logged.any { "discovery: [none]" in it && shortPc in it }, joined)
+                assertTrue(logged.any { "window expired after " in it }, joined)
+                assertTrue(logged.any { "worker finished: state=IDLE reason=window-expired" in it }, joined)
+                assertFalse(secretToken in joined, joined)
+                assertFalse(fullKey in joined, joined)
+                assertFalse(fullPc in joined, joined)
+            }
+        } finally {
+            GsLanLog.sink = null
         }
     }
 
