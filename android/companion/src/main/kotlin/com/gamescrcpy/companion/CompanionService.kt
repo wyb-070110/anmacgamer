@@ -99,12 +99,14 @@ class CompanionService : Service(), ProjectionHost {
         lastStartId = startId
         when (intent?.action) {
             ACTION_STOP -> {
+                GsLanLog.i("service command: ACTION_STOP")
                 stopByUser()
                 return START_NOT_STICKY
             }
             ACTION_PAIR -> {
                 goForeground()
-                val link = QrLinks.parse(intent?.getStringExtra(EXTRA_LINK).orEmpty())
+                val link = QrLinks.parse(intent.getStringExtra(EXTRA_LINK).orEmpty())
+                GsLanLog.i("service command: ACTION_PAIR valid=${link != null}")
                 if (link == null) {
                     stopIfIdle()
                 } else {
@@ -113,6 +115,7 @@ class CompanionService : Service(), ProjectionHost {
                 return START_NOT_STICKY
             }
             ACTION_CONNECT -> {
+                GsLanLog.i("service command: ACTION_CONNECT")
                 goForeground()
                 startLan(null)
                 return START_NOT_STICKY
@@ -120,6 +123,7 @@ class CompanionService : Service(), ProjectionHost {
         }
         goForeground()
         val token = Tokens.parse(intent?.getStringExtra(EXTRA_TOKEN))
+        GsLanLog.i("service command: adb tokenValid=${token != null}")
         if (token == null) {
             stopIfIdle()
             return START_NOT_STICKY
@@ -163,6 +167,7 @@ class CompanionService : Service(), ProjectionHost {
         CompanionState.update(listening = false, connected = false)
         CompanionState.updateLan(LanState.IDLE, connected = false)
         refreshTile()
+        GsLanLog.i("service destroyed")
         super.onDestroy()
     }
 
@@ -197,6 +202,7 @@ class CompanionService : Service(), ProjectionHost {
     private fun startLan(link: QrLink?) {
         val pairings = PairingStore(this)
         if (link == null && pairings.all().isEmpty()) {
+            GsLanLog.i("startLan: no pairings stored")
             CompanionState.updateLan(LanState.IDLE, connected = false)
             stopIfIdle()
             return
@@ -316,6 +322,9 @@ class CompanionService : Service(), ProjectionHost {
 
     private fun syncChanged() {
         val wanted = sync.values.autoConnect
+        if (wanted != autoConnect) {
+            GsLanLog.i("syncChanged: autoConnect $autoConnect -> $wanted")
+        }
         if (wanted && !autoConnect) {
             connector?.start(null)
         }
@@ -327,22 +336,42 @@ class CompanionService : Service(), ProjectionHost {
         if (networkWatcher != null) {
             return
         }
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        connector?.seedNetwork(runCatching { connectivity.activeNetwork }.getOrNull())
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                connector?.nudge()
+                connector?.onNetworkAvailable(network)
+            }
+
+            override fun onLost(network: Network) {
+                connector?.onNetworkLost(network)
             }
         }
-        runCatching { getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback) }
+        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
             .onSuccess { networkWatcher = callback }
+            .onFailure { e -> GsLanLog.i("watchNetwork failed: ${e.javaClass.simpleName}: ${e.message}") }
     }
 
     private fun stopIfIdle() {
         val local = server?.takeUnless { it.ended }
         val activeConnector = connector
-        val lanBusy = activeConnector != null && (activeConnector.isSearching() || activeConnector.isConnected)
-        if (local == null && !CompanionState.lanConnected && !lanBusy && mirror == null) {
+        val lanSearching = activeConnector?.isSearching() == true
+        val lanConnected = activeConnector?.isConnected == true
+        val stateLanConnected = CompanionState.lanConnected
+        val activeMirror = mirror != null
+        if (local == null && !stateLanConnected && !lanSearching && !lanConnected && !activeMirror) {
+            GsLanLog.i("stopIfIdle: stopping service (idle)")
             stopSelf()
+            return
         }
+        val reasons = buildList {
+            if (local != null) add("localServer")
+            if (stateLanConnected) add("stateLanConnected")
+            if (lanSearching) add("connectorSearching")
+            if (lanConnected) add("connectorConnected")
+            if (activeMirror) add("mirror")
+        }
+        GsLanLog.i("stopIfIdle: kept alive by ${reasons.joinToString(",")}")
     }
 
     private fun stopByUser() {
@@ -578,6 +607,7 @@ class CompanionService : Service(), ProjectionHost {
                 server = null
                 CompanionState.update(listening = false, connected = false)
                 refreshTile()
+                GsLanLog.i("local server ended ($ending): autoConnect=${sync.values.autoConnect}")
                 if (!CompanionState.lanConnected && sync.values.autoConnect &&
                     PairingStore(this@CompanionService).all().isNotEmpty()
                 ) {
