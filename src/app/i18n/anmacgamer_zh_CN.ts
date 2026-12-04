@@ -8608,6 +8608,10 @@
         <translation>正在等待按键…</translation>
     </message>
     <message>
+        <source>Choose on a Mac keyboard</source>
+        <translation>在 Mac 键盘上选</translation>
+    </message>
+    <message>
         <source>Stop waiting</source>
         <translation>取消</translation>
     </message>
@@ -10333,6 +10337,41 @@
         <translation>
             <numerusform>%n 个文件有没保存的改动。</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>MacKeyboardPicker</name>
+    <message>
+        <source>Mac keyboard</source>
+        <translation>Mac 键盘</translation>
+    </message>
+    <message>
+        <source>Click a key. For a combination click ⇧, ⌃ or ⌥ first; click one of them twice to use it alone.</source>
+        <translation>点一个键。组合键先点 ⇧、⌃ 或 ⌥；单独用其中一个就连点两下。</translation>
+    </message>
+    <message>
+        <source>Left click</source>
+        <translation>左键</translation>
+    </message>
+    <message>
+        <source>Right click</source>
+        <translation>右键</translation>
+    </message>
+    <message>
+        <source>Middle click</source>
+        <translation>中键</translation>
+    </message>
+    <message>
+        <source>Wheel up</source>
+        <translation>滚轮上</translation>
+    </message>
+    <message>
+        <source>Wheel down</source>
+        <translation>滚轮下</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>空格</translation>
     </message>
 </context>
 <context>

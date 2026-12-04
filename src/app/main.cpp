@@ -49,6 +49,7 @@
 #include "TaskLibrary.h"
 #include "QtConversions.h"
 #include "SettingsCatalog.h"
+#include "NativeKeys.h"
 #include "ShortcutDispatcher.h"
 #include "SpeechEngines.h"
 #include "VisionEngines.h"
@@ -729,6 +730,8 @@ int main(int argc, char* argv[])
         return window.property("helpTopic").toString();
     });
     app.installEventFilter(&shortcutDispatcher);
+    gs::app::NativeKeys nativeKeys;
+    app.installEventFilter(&nativeKeys);
     QObject::connect(&devices, &QAbstractItemModel::dataChanged, &commands,
                      [&commands](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
                          const bool pictureOnly = !roles.isEmpty() && std::ranges::all_of(roles, [](int role) {

@@ -421,6 +421,9 @@ Item {
                         onKeyCaptured: (key, nativeScanCode, modifiers) => cell.bind(row.editor.inputOfKey(nativeScanCode, modifiers))
                         onMouseCaptured: (button, modifiers) => cell.bind(row.editor.inputOfMouse(button, modifiers))
                         onWheelCaptured: (dx, dy, modifiers) => cell.bind(row.editor.inputOfWheel(dx, dy, modifiers))
+                        pickable: Qt.platform.os === "osx" && row.editor !== null
+                        nameOf: (macKey, modifiers) => row.editor !== null ? row.editor.inputOfMacKey(macKey, modifiers) : ""
+                        onKeyPicked: (macKey, modifiers) => cell.bind(row.editor.inputOfMacKey(macKey, modifiers))
                         onCleared: {
                             if (row.editor !== null && row.keyId !== "" && (cell.field.clearPath ?? "") !== "")
                                 row.editor.clearKey(row.keyId, cell.field.clearPath)

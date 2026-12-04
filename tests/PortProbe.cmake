@@ -102,7 +102,7 @@ gs_add_unit_test(gs_platform_tests
         gs::platform
 )
 if(APPLE)
-    target_sources(gs_platform_tests PRIVATE unit/platform/mac/SpeechMacTests.mm unit/platform/mac/TextReaderMacTests.mm
+    target_sources(gs_platform_tests PRIVATE unit/platform/mac/NativeKeyTests.cpp unit/platform/mac/SpeechMacTests.mm unit/platform/mac/TextReaderMacTests.mm
                    unit/platform/mac/InputCaptureMacTests.mm unit/platform/mac/UsbMacTests.mm)
     set_source_files_properties(unit/platform/mac/SpeechMacTests.mm unit/platform/mac/TextReaderMacTests.mm
                                 unit/platform/mac/InputCaptureMacTests.mm unit/platform/mac/UsbMacTests.mm
