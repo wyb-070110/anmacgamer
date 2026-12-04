@@ -507,6 +507,9 @@ private:
         bool companionChosen = false;
         bool companionHeld = false;
         bool companionRetried = false;
+        // The companion failed or was lost again after its one retry: not started again until mirroring streams anew
+        // (a reconnect). Unlike companionHeld, which waits for the user, a failure often only meant adb was gone.
+        bool companionFailed = false;
         bool companionOverlay = true;
         std::optional<protocol::CursorState> loggedCursor;
         bool unsavedPhoneStatus = false;

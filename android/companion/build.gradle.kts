@@ -15,8 +15,8 @@ android {
         applicationId = "com.gamescrcpy.companion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 13
-        versionName = "2.3.5"
+        versionCode = 14
+        versionName = "2.3.6"
     }
 
     buildTypes {

@@ -2901,6 +2901,7 @@ void DeviceManager::sessionChanged(const QString& serial, const session::Session
         restartMeasures(row);
         identify(row);
         row.companionRetried = false;
+        row.companionFailed = false;
     } else if (!streaming) {
         row.stats.clear();
         row.thumbnail = {};
@@ -2908,6 +2909,7 @@ void DeviceManager::sessionChanged(const QString& serial, const session::Session
     if (!active(state.phase)) {
         row.companionHeld = false;
         row.companionRetried = false;
+        row.companionFailed = false;
     }
     if (state.phase != session::SessionPhase::Streaming) {
         row.refusalProblem.clear();
@@ -6951,9 +6953,10 @@ void DeviceManager::syncCompanion(Row& row)
         row.companionChosen = chosen;
         row.companionHeld = false;
         row.companionRetried = false;
+        row.companionFailed = false;
         row.loggedCursor.reset();
     }
-    const bool wanted = chosen && !row.companionHeld && row.demo == nullptr && row.host.isEmpty() &&
+    const bool wanted = chosen && !row.companionHeld && !row.companionFailed && row.demo == nullptr && row.host.isEmpty() &&
                         row.capture == nullptr && row.mirror != nullptr && !row.transported &&
                         row.session.phase == session::SessionPhase::Streaming;
     if (!wanted) {
@@ -7499,7 +7502,7 @@ void DeviceManager::companionNotice(const QString& serial, quint64 ticket, const
             syncCompanion(row);
             return;
         }
-        row.companionHeld = true;
+        row.companionFailed = true;
         break;
     case CompanionEvent::InstallFailed:
         row.companionHeld = true;
@@ -7512,7 +7515,7 @@ void DeviceManager::companionNotice(const QString& serial, quint64 ticket, const
         }
         break;
     case CompanionEvent::Failed:
-        row.companionHeld = true;
+        row.companionFailed = true;
         if (mirror != nullptr) {
             mirror->showToast(tr("anmacgamer Companion could not be started on the phone"),
                               QStringLiteral("triangle-alert"));
