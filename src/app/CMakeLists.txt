@@ -27,7 +27,13 @@ endif()
 # private half stays in that Mac's keychain and is never put in the repository.
 set(GS_UPDATE_FEED_URL "https://wyb-070110.github.io/anmacgamer/appcast.xml" CACHE STRING
     "Sparkle appcast that anmacgamer.app checks for updates")
-set(GS_UPDATE_PUBLIC_KEY "" CACHE STRING "Sparkle EdDSA public key (base64, from generate_keys)")
+# The release key's public half (generate_keys, 2026-12-04). GS_UPDATE_PUBLIC_KEY replaces it, e.g. for a test key.
+set(gs_update_release_key "84Km/dZUwHp9JifNW0jZWV/OX/NvtCE02PQtdiZCNrY=")
+set(GS_UPDATE_PUBLIC_KEY "" CACHE STRING "Sparkle EdDSA public key (base64); empty uses the release key")
+set(gs_update_public_key "${GS_UPDATE_PUBLIC_KEY}")
+if(gs_update_public_key STREQUAL "")
+    set(gs_update_public_key "${gs_update_release_key}")
+endif()
 set(GS_UPDATE_PLIST_KEYS "")
 set(gs_sparkle OFF)
 if(APPLE AND EXISTS "${GS_SPARKLE_DIR}/Sparkle.framework")
@@ -42,10 +48,8 @@ if(APPLE AND EXISTS "${GS_SPARKLE_DIR}/Sparkle.framework")
         "    <key>SUEnableAutomaticChecks</key>\n    <${gs_update_automatic}/>\n"
         "    <key>SUScheduledCheckInterval</key>\n    <integer>86400</integer>\n"
         "    <key>SUAllowsAutomaticUpdates</key>\n    <true/>")
-    if(NOT GS_UPDATE_PUBLIC_KEY STREQUAL "")
-        string(APPEND GS_UPDATE_PLIST_KEYS
-            "\n    <key>SUPublicEDKey</key>\n    <string>${GS_UPDATE_PUBLIC_KEY}</string>")
-    endif()
+    string(APPEND GS_UPDATE_PLIST_KEYS
+        "\n    <key>SUPublicEDKey</key>\n    <string>${gs_update_public_key}</string>")
     message(STATUS "Updates through Sparkle (${GS_SPARKLE_DIR}), build number ${GS_BUILD_NUMBER}")
 else()
     message(STATUS "No Sparkle in ${GS_SPARKLE_DIR}: building without updates (tools/fetch_sparkle.sh)")

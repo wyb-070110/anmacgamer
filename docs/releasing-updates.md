@@ -11,12 +11,12 @@ drags anything to Applications again.
 | Sparkle 2.10.1 (framework + tools) | `tools/fetch_sparkle.sh` → `deps/macos/Sparkle/` (not in git) |
 | Updater code | `src/app/AppUpdater.{h,mm}`, `MacMenuBar.qml`, `AboutPage.qml` |
 | Build number (`CFBundleVersion`) | CMake `GS_BUILD_NUMBER` (whole number, development builds 0) |
-| Public key (`SUPublicEDKey`) | CMake `GS_UPDATE_PUBLIC_KEY` |
+| Public key (`SUPublicEDKey`) | `gs_update_release_key` in `src/app/CMakeLists.txt` (`GS_UPDATE_PUBLIC_KEY` overrides it) |
 | Appcast (`SUFeedURL`) | `https://wyb-070110.github.io/anmacgamer/appcast.xml` (GitHub Pages, `gh-pages` branch) |
 | DMGs and deltas | assets of each GitHub release, `https://github.com/wyb-070110/anmacgamer/releases/download/<tag>/` |
 
-A build without Sparkle (no `deps/macos/Sparkle`) or without the public key still builds and runs. It just has no
-update menu item or About card and never checks.
+A build without Sparkle (no `deps/macos/Sparkle`) still builds and runs. It just has no update menu item or About
+card and never checks.
 
 ## Once: the signing key
 
@@ -29,8 +29,8 @@ deps/macos/Sparkle/bin/generate_keys
 
 This prints the public key and keeps the private key in your **login keychain**. Then:
 
-1. Put the public key in `src/app/CMakeLists.txt` as the default of `GS_UPDATE_PUBLIC_KEY`. It is public, so it is
-   fine in git.
+1. Put the public key in `src/app/CMakeLists.txt` as `gs_update_release_key` (done on 2026-12-04). It is public,
+   so it is fine in git.
 2. Back up the private key: `deps/macos/Sparkle/bin/generate_keys -x ~/anmacgamer-sparkle-key.txt`. Move that file
    into your password manager, then delete it. **Never commit it, and never put it in the repo or a release.**
 3. If the private key is lost, installed copies can no longer be updated. Users then have to install one DMG by hand,
