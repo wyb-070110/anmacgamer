@@ -177,6 +177,7 @@ class CompanionService : Service(), ProjectionHost {
         val listener = try {
             LocalListener(SOCKET)
         } catch (e: IOException) {
+            GsLanLog.i("local server: cannot listen (${e.message})")
             CompanionState.update(listening = false, connected = false)
             return null
         }
@@ -604,6 +605,9 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner !== server) {
                     return@post
                 }
+                // An ended server still holds the socket name until it is closed; left open, the computer's next
+                // start (after an idle end, say over wireless debugging) cannot listen and the companion never connects.
+                owner?.close()
                 server = null
                 CompanionState.update(listening = false, connected = false)
                 refreshTile()
