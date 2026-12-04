@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -21,6 +22,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import androidx.annotation.RequiresApi
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -97,12 +99,14 @@ class CompanionService : Service(), ProjectionHost {
         lastStartId = startId
         when (intent?.action) {
             ACTION_STOP -> {
+                GsLanLog.i("service command: ACTION_STOP")
                 stopByUser()
                 return START_NOT_STICKY
             }
             ACTION_PAIR -> {
                 goForeground()
-                val link = QrLinks.parse(intent?.getStringExtra(EXTRA_LINK).orEmpty())
+                val link = QrLinks.parse(intent.getStringExtra(EXTRA_LINK).orEmpty())
+                GsLanLog.i("service command: ACTION_PAIR valid=${link != null}")
                 if (link == null) {
                     stopIfIdle()
                 } else {
@@ -111,6 +115,7 @@ class CompanionService : Service(), ProjectionHost {
                 return START_NOT_STICKY
             }
             ACTION_CONNECT -> {
+                GsLanLog.i("service command: ACTION_CONNECT")
                 goForeground()
                 startLan(null)
                 return START_NOT_STICKY
@@ -118,10 +123,9 @@ class CompanionService : Service(), ProjectionHost {
         }
         goForeground()
         val token = Tokens.parse(intent?.getStringExtra(EXTRA_TOKEN))
+        GsLanLog.i("service command: adb tokenValid=${token != null}")
         if (token == null) {
-            if (server == null && lanServer == null) {
-                stopSelf(startId)
-            }
+            stopIfIdle()
             return START_NOT_STICKY
         }
         val running = server?.takeUnless { it.ended } ?: open()
@@ -162,6 +166,8 @@ class CompanionService : Service(), ProjectionHost {
         main.removeCallbacksAndMessages(null)
         CompanionState.update(listening = false, connected = false)
         CompanionState.updateLan(LanState.IDLE, connected = false)
+        refreshTile()
+        GsLanLog.i("service destroyed")
         super.onDestroy()
     }
 
@@ -196,6 +202,7 @@ class CompanionService : Service(), ProjectionHost {
     private fun startLan(link: QrLink?) {
         val pairings = PairingStore(this)
         if (link == null && pairings.all().isEmpty()) {
+            GsLanLog.i("startLan: no pairings stored")
             CompanionState.updateLan(LanState.IDLE, connected = false)
             stopIfIdle()
             return
@@ -249,6 +256,7 @@ class CompanionService : Service(), ProjectionHost {
             server.run()
             if (mirror === server) {
                 mirror = null
+                main.post { stopIfIdle() }
             }
         }
     }
@@ -314,6 +322,9 @@ class CompanionService : Service(), ProjectionHost {
 
     private fun syncChanged() {
         val wanted = sync.values.autoConnect
+        if (wanted != autoConnect) {
+            GsLanLog.i("syncChanged: autoConnect $autoConnect -> $wanted")
+        }
         if (wanted && !autoConnect) {
             connector?.start(null)
         }
@@ -325,21 +336,42 @@ class CompanionService : Service(), ProjectionHost {
         if (networkWatcher != null) {
             return
         }
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        connector?.seedNetwork(runCatching { connectivity.activeNetwork }.getOrNull())
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                connector?.nudge()
+                connector?.onNetworkAvailable(network)
+            }
+
+            override fun onLost(network: Network) {
+                connector?.onNetworkLost(network)
             }
         }
-        runCatching { getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback) }
+        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
             .onSuccess { networkWatcher = callback }
+            .onFailure { e -> GsLanLog.i("watchNetwork failed: ${e.javaClass.simpleName}: ${e.message}") }
     }
 
     private fun stopIfIdle() {
         val local = server?.takeUnless { it.ended }
-        val remote = lanServer?.takeUnless { it.ended }
-        if (local == null && remote == null) {
-            stopSelfResult(lastStartId)
+        val activeConnector = connector
+        val lanSearching = activeConnector?.isSearching() == true
+        val lanConnected = activeConnector?.isConnected == true
+        val stateLanConnected = CompanionState.lanConnected
+        val activeMirror = mirror != null
+        if (local == null && !stateLanConnected && !lanSearching && !lanConnected && !activeMirror) {
+            GsLanLog.i("stopIfIdle: stopping service (idle)")
+            stopSelf()
+            return
         }
+        val reasons = buildList {
+            if (local != null) add("localServer")
+            if (stateLanConnected) add("stateLanConnected")
+            if (lanSearching) add("connectorSearching")
+            if (lanConnected) add("connectorConnected")
+            if (activeMirror) add("mirror")
+        }
+        GsLanLog.i("stopIfIdle: kept alive by ${reasons.joinToString(",")}")
     }
 
     private fun stopByUser() {
@@ -550,6 +582,10 @@ class CompanionService : Service(), ProjectionHost {
         startForeground(NOTIFICATION_ID, notification, type)
     }
 
+    private fun refreshTile() {
+        runCatching { TileService.requestListeningState(this, ComponentName(this, ConnectTileService::class.java)) }
+    }
+
     private inner class ServerEvents : CompanionServer.Events {
         var owner: CompanionServer? = null
 
@@ -558,6 +594,7 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner === server) {
                     CompanionState.update(listening = true, connected = connected)
                     refreshNotification()
+                    refreshTile()
                 }
             }
         }
@@ -567,11 +604,16 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner !== server) {
                     return@post
                 }
+                server = null
                 CompanionState.update(listening = false, connected = false)
-                if (lanServer == null && sync.values.autoConnect && PairingStore(this@CompanionService).all().isNotEmpty()) {
+                refreshTile()
+                GsLanLog.i("local server ended ($ending): autoConnect=${sync.values.autoConnect}")
+                if (!CompanionState.lanConnected && sync.values.autoConnect &&
+                    PairingStore(this@CompanionService).all().isNotEmpty()
+                ) {
                     startLan(null)
-                } else if (lanServer == null) {
-                    stopSelfResult(lastStartId)
+                } else {
+                    stopIfIdle()
                 }
             }
         }
@@ -585,6 +627,10 @@ class CompanionService : Service(), ProjectionHost {
                 if (owner === lanServer) {
                     CompanionState.updateLan(CompanionState.lan, connected)
                     refreshNotification()
+                    refreshTile()
+                    if (!connected) {
+                        stopIfIdle()
+                    }
                 }
             }
         }
@@ -601,6 +647,14 @@ class CompanionService : Service(), ProjectionHost {
         }
 
         override fun paired(pairing: Pairing) = Unit
+
+        override fun finished() {
+            main.post {
+                if (owner === lanServer) {
+                    stopIfIdle()
+                }
+            }
+        }
     }
 
     companion object {

@@ -237,6 +237,7 @@ public:
     void editorAction(const QString& serial, const QString& action);
     void setMeasuringLatency(const QString& serial, bool on);
     void setRecording(const QString& serial, bool on);
+    void saveScreenshot(const QString& serial);
     void showSystemPanel(const QString& serial, protocol::SystemPanelAction action);
     void toggleToolbar(const QString& serial);
     void setKeymap(const QString& serial, bool on);

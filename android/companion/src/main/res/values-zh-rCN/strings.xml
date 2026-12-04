@@ -10,6 +10,7 @@
     <string name="home_looking">正在找你的电脑</string>
     <string name="home_connected_for">已连接 %s</string>
     <string name="home_waiting">电脑上的 anmacgamer 正在建立连接。</string>
+    <string name="home_stopped">为省电已停止寻找电脑。点“连接”再找一次。</string>
     <string name="home_idle">在电脑上的 anmacgamer 里经 USB 调试投屏这台手机；或者扫 anmacgamer 控制窗口里的二维码，经 Wi-Fi 连接。</string>
     <string name="home_older_computer">这台电脑上的 anmacgamer 版本较旧：这里改的开关先记着，连上新版时再发过去。</string>
     <string name="home_not_sent">连上电脑后发过去</string>
@@ -92,6 +93,7 @@
     <string name="lan_failed">连不上。看看电脑和这台手机是不是在同一个 Wi-Fi，以及 Mac 是否允许 anmacgamer 访问本地网络（系统设置 > 隐私与安全性 > 本地网络）。</string>
     <string name="lan_scan">扫码连接</string>
     <string name="lan_connect">现在连接</string>
+    <string name="tile_connect">连接电脑</string>
     <string name="ime_typing">正在用电脑键盘打字</string>
     <string name="ime_typing_top">正在用电脑键盘打字 · 点这里换回手机键盘</string>
     <string name="ime_waiting">电脑没有连接，点这里换回手机键盘。</string>

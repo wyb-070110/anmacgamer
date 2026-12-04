@@ -86,7 +86,27 @@ echo "needs macOS $MINOS"
 echo "== sign (ad hoc)"
 xattr -cr "$APP"
 codesign --force --deep --sign - "$APP"
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+if [[ -d "$SPARKLE" ]]; then
+    # Sparkle's own programs are signed inside out without --deep, as its documentation asks, then the app over them.
+    codesign --force --sign - "$SPARKLE/Versions/B/Autoupdate"
+    codesign --force --sign - "$SPARKLE/Versions/B/Updater.app"
+    codesign --force --sign - "$SPARKLE"
+    codesign --force --sign - "$APP"
+fi
 codesign --verify --deep --strict "$APP"
+
+echo "== updates"
+BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Contents/Info.plist")
+if [[ ! -d "$SPARKLE" ]]; then
+    echo "WARNING: no Sparkle.framework (tools/fetch_sparkle.sh): this version cannot update itself" >&2
+elif ! /usr/libexec/PlistBuddy -c "Print SUPublicEDKey" "$APP/Contents/Info.plist" >/dev/null 2>&1; then
+    echo "WARNING: no SUPublicEDKey (GS_UPDATE_PUBLIC_KEY): this version cannot update itself" >&2
+elif [[ "$BUILD" == "0" ]]; then
+    echo "WARNING: build number 0 (GS_BUILD_NUMBER): every release counts as newer than this one" >&2
+else
+    echo "build $BUILD, feed $(/usr/libexec/PlistBuddy -c "Print SUFeedURL" "$APP/Contents/Info.plist")"
+fi
 
 echo "== dmg"
 STAGE="$OUT/dmg"

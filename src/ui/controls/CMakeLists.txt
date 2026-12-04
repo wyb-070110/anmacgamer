@@ -24,6 +24,7 @@ qt_add_qml_module(gs_ui_controls
         InlineAlert.qml
         Keycap.qml
         KeyCaptureField.qml
+        MacKeyboardPicker.qml
         KeyHint.qml
         MappingPreview.qml
         Menu.qml

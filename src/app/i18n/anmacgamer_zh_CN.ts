@@ -16,6 +16,42 @@
         <translation>面向 macOS 的安卓投屏、键位映射与自动化工具。以 Apache License 2.0 开源。</translation>
     </message>
     <message>
+        <source>Updates</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>检查更新</translation>
+    </message>
+    <message>
+        <source>Last checked %1</source>
+        <translation>上次检查：%1</translation>
+    </message>
+    <message>
+        <source>Not checked yet</source>
+        <translation>还没有检查过</translation>
+    </message>
+    <message>
+        <source>Check now…</source>
+        <translation>立即检查…</translation>
+    </message>
+    <message>
+        <source>Check automatically</source>
+        <translation>自动检查</translation>
+    </message>
+    <message>
+        <source>Looks for a new version once a day.</source>
+        <translation>每天检查一次有没有新版本。</translation>
+    </message>
+    <message>
+        <source>Download and install automatically</source>
+        <translation>自动下载并安装</translation>
+    </message>
+    <message>
+        <source>Downloads a new version in the background and installs it when anmacgamer quits.</source>
+        <translation>在后台下载新版本，并在 anmacgamer 退出时安装。</translation>
+    </message>
+    <message>
         <source>Diagnostics</source>
         <translation>诊断信息</translation>
     </message>
@@ -5119,6 +5155,14 @@
         <translation>record recording capture video sound clip save mp4 replay test logic 录制 录像 录屏 视频 声音 片段 保存 回放 测试 逻辑</translation>
     </message>
     <message>
+        <source>Save a screenshot</source>
+        <translation>截图</translation>
+    </message>
+    <message>
+        <source>screenshot picture image capture snap save png still</source>
+        <translation>screenshot picture image capture snap save png still 截图 截屏 画面 图片 保存 照片</translation>
+    </message>
+    <message>
         <source>Turn on key mapping</source>
         <translation>打开键位</translation>
     </message>
@@ -8564,6 +8608,10 @@
         <translation>正在等待按键…</translation>
     </message>
     <message>
+        <source>Choose on a Mac keyboard</source>
+        <translation>在 Mac 键盘上选</translation>
+    </message>
+    <message>
         <source>Stop waiting</source>
         <translation>取消</translation>
     </message>
@@ -10292,10 +10340,49 @@
     </message>
 </context>
 <context>
+    <name>MacKeyboardPicker</name>
+    <message>
+        <source>Mac keyboard</source>
+        <translation>Mac 键盘</translation>
+    </message>
+    <message>
+        <source>Click a key. For a combination click ⇧, ⌃ or ⌥ first; click one of them twice to use it alone.</source>
+        <translation>点一个键。组合键先点 ⇧、⌃ 或 ⌥；单独用其中一个就连点两下。</translation>
+    </message>
+    <message>
+        <source>Left click</source>
+        <translation>左键</translation>
+    </message>
+    <message>
+        <source>Right click</source>
+        <translation>右键</translation>
+    </message>
+    <message>
+        <source>Middle click</source>
+        <translation>中键</translation>
+    </message>
+    <message>
+        <source>Wheel up</source>
+        <translation>滚轮上</translation>
+    </message>
+    <message>
+        <source>Wheel down</source>
+        <translation>滚轮下</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>空格</translation>
+    </message>
+</context>
+<context>
     <name>MacMenuBar</name>
     <message>
         <source>anmacgamer</source>
         <translation>anmacgamer</translation>
+    </message>
+    <message>
+        <source>Check for Updates…</source>
+        <translation>检查更新…</translation>
     </message>
     <message>
         <source>File</source>
@@ -11359,6 +11446,10 @@
     <message>
         <source>Record</source>
         <translation>录制</translation>
+    </message>
+    <message>
+        <source>Screenshot</source>
+        <translation>截图</translation>
     </message>
     <message>
         <source>Diagnostics</source>
@@ -22137,6 +22228,18 @@
     <message>
         <source>Show in folder</source>
         <translation>在文件夹中显示</translation>
+    </message>
+    <message>
+        <source>There is no picture to save yet</source>
+        <translation>还没有可保存的画面</translation>
+    </message>
+    <message>
+        <source>The screenshot could not be saved</source>
+        <translation>截图没能保存</translation>
+    </message>
+    <message>
+        <source>Screenshot saved</source>
+        <translation>截图已保存</translation>
     </message>
     <message>
         <source>No profile was in use while recording, so there is no logic to run on it</source>

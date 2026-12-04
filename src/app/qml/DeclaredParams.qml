@@ -218,6 +218,12 @@ Column {
                         if (form.editor !== null)
                             bind(form.editor.inputOfKey(nativeScanCode, modifiers))
                     }
+                    pickable: Qt.platform.os === "osx" && form.editor !== null
+                    nameOf: (macKey, modifiers) => form.editor !== null ? form.editor.inputOfMacKey(macKey, modifiers) : ""
+                    onKeyPicked: (macKey, modifiers) => {
+                        if (form.editor !== null)
+                            bind(form.editor.inputOfMacKey(macKey, modifiers))
+                    }
                     onMouseCaptured: (button, modifiers) => {
                         if (form.editor !== null)
                             bind(form.editor.inputOfMouse(button, modifiers))

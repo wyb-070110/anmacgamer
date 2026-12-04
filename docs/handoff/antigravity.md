@@ -344,3 +344,95 @@
     - `Contents/Resources`：含 `adb/adb`（`1.0.41`）、`gs-server.apk`（`212K`）、`gs-companion.apk`（`9.6M`，`gs-companion.json` 核验为 `versionCode: 10`、`versionName: "2.3.2"`）、`extensions/gamescrcpy.games/1.0.2`（含 `honkai-star-rail` 与 `honkai-star-rail-cloud`）、`Assets.car`、`GameScrcpy.icns`。
     - 冒烟测试：使用独立临时 `GS_DATA_DIR` 运行 `--smoke-test --demo-device tests/data/video/emulator_h264.media`，正常加载 `gamescrcpy.games 1.0.2`、硬解 `h264 288x640` 并显示主窗口与投屏窗口，退出码 `0`（未触碰用户运行实例与数据目录；未打标签、未 push、未发布）。
 - **状态**：**可合并（ready to merge）**
+
+
+---
+
+## [2026-11-27 03:43] 完成 A12：基于主线 `6796941` 重新编译并打包 `anmacgamer` 2.2.1 beta 3 通用版 DMG
+
+- **提交基线**：`mac/antigravity` 快进合并 `ccr-e32722c2-75w11u` 至 `6796941`（含伴侣 `2.3.3` / `versionCode 11`、内置帮助 `touch-box.md` 移除上游链接及已合入的 A11 发布说明 `95c2a39`）。
+- **新版 DMG 产物**：
+  - **路径**：`/Users/york/GameScrcpy-macos-antigravity/build/package/anmacgamer-2.2.1-beta3-macos-universal.dmg`
+  - **大小**：`149M`（`156,173,889` 字节）
+  - **SHA-256**：`5ff3da0634c5e723414b52c1f76afb432a8ba8d40b890be45f1b385c257dbde1`
+- **重编与检查结果**（全部通过，失败项：无）：
+  - **Android 构建**：`:server:testDebugUnitTest :server:assembleRelease :companion:assembleDebug --offline` 通过。
+  - **Debug 重编与测试**：`cmake --build --preset mac-app` 通过；`ctest --preset mac-app -j8` **176/176 通过**（174 项运行通过，2 项真机用例跳过，耗时 14.22 s）。
+  - **通用版重编与打包**：`cmake --build --preset mac-release` 与 `packaging/macos/package.sh beta3` 退出码 `0`（`CFBundleShortVersionString = 2.2.1`，`LSMinimumSystemVersion = 14.0`）。
+  - **挂载 DMG 核验**（只读挂载 DMG 并拷贝 `anmacgamer.app` 到 `/tmp` 临时目录逐项检查）：
+    - `lipo -archs`：`Contents/MacOS/anmacgamer`、`gs-exthost`、`gs-scripthost`、`gs` 四者均为 `x86_64 arm64`。
+    - `codesign --verify --deep --strict`：通过（`adhoc`，`Identifier=io.github.wyb070110.anmacgamer`）。
+    - `otool -L`：主程序、辅助进程及包内全部可执行文件与 `.dylib` 对 `/opt/homebrew`、`/usr/local/(opt|Cellar)` 与 `~/Qt`（含 `/Users/york`）引用数均为 `0`。
+    - `Contents/Resources`：含 `adb/adb`（`1.0.41`）、`gs-server.apk`（`212K`）、**`gs-companion.apk`（`9.6M`，`gs-companion.json` 核验为 `versionCode: 11`、`versionName: "2.3.3"`）**、`extensions/gamescrcpy.games/1.0.2`、`Assets.car`、`GameScrcpy.icns`。
+    - **内置帮助无 `NuoRan` 核验**：内置帮助通过 Qt 资源 `help_articles`（`qrc_help_articles.cpp`）编译进 `Contents/MacOS/anmacgamer`；检查 `src/app/help/`（含 `en/touch-box.md`、`zh_CN/touch-box.md`）与 `sdk/docs/`、`Contents/Resources/`、`build/mac-release/src/app/.qt/rcc/qrc_help_articles.cpp`（原始字节及 zlib 解压块）以及 `Contents/MacOS/anmacgamer` 二进制全文，`NuoRan` 匹配数均为 `0`。
+    - **冒烟测试**：使用独立临时 `GS_DATA_DIR` 运行 `--smoke-test --demo-device tests/data/video/emulator_h264.media`，加载 `gamescrcpy.games 1.0.2` 并硬解 `h264 288x640`，退出码 `0`（未触碰用户运行实例与数据目录；未打标签、未 push、未发布）。
+- **状态**：**可合并（ready to merge）**
+
+
+---
+
+## [2026-12-02] A13: companion start over adb, bounded Wi-Fi search
+
+**Part 1 (`e3ff33b`)** — Cause (from the task): adb's foreground-service start into a stopped companion is refused while `RUN_ANY_IN_BACKGROUND` is `default`. Change: `CompanionLink::allowBackgroundStart()` runs `appops set com.gamescrcpy.companion RUN_ANY_IN_BACKGROUND allow` after `grantCapture()`, before the start (no deviceidle whitelist). `tests/unit/app/CompanionLinkTests.cpp`: ordered command list updated (16 commands after stop), new check that the appops set comes before `am start-foreground-service`. `CompanionLinkTests.cpp` was not built on macOS at all, so `tests/PortProbe.cmake` now builds it as `gs_companion_link_tests` (CompanionLink, CompanionShots, Settings).
+
+**Part 2 (`e68bdaf`, companion 2.3.4 / versionCode 12)**
+- `LanConnector`: `Timing.searchMillis = 120_000`; window restarts on `start()`, `nudge()` and when a connection ends; when it runs out with no QR link the worker ends and calls new `Events.finished()`; `isSearching()` (under the lock) and `isConnected` added; discovery/backoff waits are capped to the window.
+- `CompanionService`: `stopIfIdle()` stops the service when no adb server, no LAN connection, no connector search and no mirror remain; called from `finished()`, LAN disconnect, adb end and mirror end.
+- New `ConnectTileService` (Quick Settings tile "Connect to computer" / "连接电脑", `BIND_QUICK_SETTINGS_TILE`, icon `ic_computer`): paired → `startForegroundService(ACTION_CONNECT)`, refused or unpaired → `startActivityAndCollapse` (PendingIntent on API 34+); active while connected.
+- Home page: paired, not connected, not searching → new `home_stopped` note (en + zh) instead of `home_idle`.
+- Tests: `LanConnectorTest` (search stops after `searchMillis` with an empty discovery; `nudge()`/`start()` restart it; a connection that ends opens a new window), `CompanionManifestTest` (tile declaration).
+- Not done, as the task says: waking the companion on AOA cable plug.
+
+**Checks**
+- `gs_companion_link_tests`: 23/23 pass. `cmake --build --preset mac-app` + `ctest`: **177/177 pass** (2 phone tests skipped).
+- `check_source_rules.py`: 7 violations, identical to the main line (CompanionLink.cpp sleep in `launch()`, MirrorInputItem, PhoneScreenWatch, 2 QML files); none from this change.
+- **NOT verified: the Android side.** `gradlew ... --offline` fails at configuration: plugin `com.android.application:9.1.0` is not in `~/.gradle` (only AGP 8.7.3 is cached), and I may not download. So the Kotlin changes (LanConnector, CompanionService, ConnectTileService, HomePage, strings, manifest, tests) were never compiled, linted or run; the new timing tests may need adjusting. Please run `:companion:testDebugUnitTest :companion:lintDebug :companion:assembleDebug` where AGP 9.1.0 is available. The bundled `gs-companion.apk` in the app is therefore still 2.3.3.
+
+**For Claude / the user:** phone test after the Android build passes: wireless debugging, companion not running → the Mac must start it; leave the phone unconnected 2 minutes → notification gone. I did not touch the phone.
+
+Status: Mac part ready to merge; Android part needs a build check first.
+
+---
+
+## [2026-12-03] A15: companion 2.3.5 — `GsLan` logging and bounded 2-minute search window
+
+**Cause**
+- `CompanionService.watchNetwork()` registered a default `NetworkCallback` whose `onAvailable` unconditionally called `connector.nudge()`, resetting `searchBegan`, setting `nudged = true`, and resetting backoff to `2 s` on initial callback replay and whenever Android / Clash VPN re-announced the default network (matching the ~3 s `TcpMetricsLogger` connect cadence with no backoff).
+- In `LanConnector`, any closed connection (even `< stableMillis`) and any repeated `start(null)` / `ACTION_CONNECT` while already searching also reset `searchBegan`, and `reconnect()` continued trying remaining endpoints/discovery after `searchMillis` had already elapsed.
+
+**Changes (`2.3.5` / `versionCode 13`)**
+- `LanConnector.kt` (`GsLanLog` + `LanConnector` + `NsdDiscovery`):
+  - Added `GsLanLog` (`android.util.Log.i("GsLan", …)`, PC IDs truncated to 6 hex chars, never logging keys or tokens) covering: window (re)start and reason (`start`, `start(pair host:port)`, `nudge`, `nudge(net=<id>, prev=<id|none>)`, `connection ended after <N>ms (>=stable <M>ms)`), skipped triggers (`start ignored: already searching/connected`, `network available net=<id>: already default, nudge skipped`, `connection ended after <N>ms (<stable <M>ms): … window not restarted`), each attempt's endpoint, outcome (`joined`, `other-pc(<6hex>)`, `failed(<reason>)`) and ms, discovery summary with 6-hex PC IDs (plus NSD errors), `window expired`, and `worker finished`.
+  - Connections ending before `Timing.stableMillis` (`10_000 ms`) no longer reset `searchBegan`; only stable connections (`>= stableMillis`) start a new search window.
+  - Added `seedNetwork` / `onNetworkAvailable` / `onNetworkLost` tracking `lastNetwork`: `onAvailable` for the already-default network skips `nudge()`; a real network change (or recovery after `onLost`) updates `lastNetwork` and nudges with the network ID.
+  - `start(null)` while already searching (or already connected) no longer extends `searchBegan` or resets `nudged`/backoff; when idle/stopped, the Quick Settings tile, Connect button, and opening `MainActivity` still start a full `searchMillis` window, and QR pairing (`start(link)`) always pairs immediately. `reconnect()` also stops once `searchMillis` expires.
+- `CompanionService.kt`:
+  - `watchNetwork()` seeds `connector` with `connectivity.activeNetwork` and forwards `onAvailable` / `onLost` to `connector`.
+  - Logged service commands (`ACTION_STOP`, `ACTION_PAIR valid=…`, `ACTION_CONNECT`, `adb tokenValid=…`), `syncChanged`, `local server ended`, `service destroyed`, and `stopIfIdle` decisions (`stopping service (idle)` vs `kept alive by <localServer|stateLanConnected|connectorSearching|connectorConnected|mirror>`).
+- `android/companion/build.gradle.kts`: bumped to `versionName = "2.3.5"`, `versionCode = 13`.
+
+**Tests & checks**
+- `LanConnectorTest.kt` — 4 new tests (the 3 window tests all failed before the fix and pass after; `aConnectionThatEndsStartsANewSearchWindow` updated to `stableMillis = 100` so the 220 ms session is stable):
+  - `aConnectionEndingBeforeStableMillisDoesNotRestartTheSearchWindow`
+  - `onAvailableForTheCurrentDefaultNetworkDoesNotNudgeButANewNetworkDoes`
+  - `repeatedStartNullWhileAlreadySearchingDoesNotExtendTheSearchWindow`
+  - `gsLanLogRecordsLifecycleAndShortPcIdsWithoutKeysOrTokens`
+- `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=~/Library/Android/sdk ./gradlew :companion:testDebugUnitTest :companion:assembleDebug --offline`:
+  - `:companion:assembleDebug`: **PASS** (`android/companion/build/outputs/apk/debug/companion-debug.apk`, `2.3.5` / `versionCode 13`).
+  - `:companion:testDebugUnitTest`: **89/90 pass** (`LanConnectorTest` **17/17 pass**); only failure is the known main-line `MirrorServerTest.closingAChannelFlushesControlFramesQueuedBeforeClose`.
+- `python3 tools/check_source_rules.py`: 0 violations in `android/` (same 7 pre-existing main-line violations in `src/`). Touching the phone: none.
+
+**Phone test reading for Claude (ask the user first)**
+1. With the Mac app quit, install the debug APK, clear logcat, start `MainActivity`, and watch `GsLan` for ~150 s without touching the phone:
+   ```bash
+   adb install -r android/companion/build/outputs/apk/debug/companion-debug.apk
+   adb logcat -c
+   adb shell am start -n com.gamescrcpy.companion/.MainActivity
+   adb logcat -v time -s GsLan
+   ```
+2. Expected `GsLan` sequence:
+   - `t ≈ 0 s`: `service command: ACTION_CONNECT` → `network initial default net=<N>` → `window started: reason=start searchMs=120000`, followed by `network available net=<N>: already default, nudge skipped`.
+   - `0..120 s`: `attempt stored pc=<6hex> endpoint=… -> failed(…) in ~3000ms` and `discovery: […] wanted=[…]`, with exponential backoff (`2 s → 4 s → 8 s → 16 s → 30 s`) instead of continuous ~3 s connects. Any repeated `onAvailable` for the same network logs `already default, nudge skipped`; any real VPN/Wi-Fi `Network` switch logs `window restarted: reason=nudge(net=<B>, prev=<A>)`; any repeated `ACTION_CONNECT` logs `start ignored: already searching remainingMs=…`; any short-lived connection logs `(<stable 10000ms): … window not restarted`.
+   - `t ≈ 120 s`: `window expired after 120…ms (limit=120000ms)` → `worker finished: state=IDLE reason=window-expired` → `stopIfIdle: stopping service (idle)` → `service destroyed`, and the `正在找电脑` notification disappears (or if anything kept it alive, `stopIfIdle: kept alive by …` names the exact condition).
+
+Status: Ready to merge and verify on the phone (with user permission).

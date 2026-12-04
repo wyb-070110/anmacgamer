@@ -25,4 +25,12 @@ std::optional<char32_t> layoutCharacter(std::uint16_t scanCode) noexcept
     return character;
 }
 
+std::optional<std::uint16_t> scanCodeOfNativeKey(std::uint32_t nativeKey) noexcept
+{
+    if (nativeKey == 0 || nativeKey > 0xFFFF) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint16_t>(nativeKey);
+}
+
 }

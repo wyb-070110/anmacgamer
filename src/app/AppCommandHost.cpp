@@ -148,6 +148,11 @@ void AppCommandHost::setRecording(const QString& serial, bool on)
     m_devices.setRecording(serial, on);
 }
 
+void AppCommandHost::saveScreenshot(const QString& serial)
+{
+    m_devices.saveScreenshot(serial);
+}
+
 void AppCommandHost::showSystemPanel(const QString& serial, protocol::SystemPanelAction action)
 {
     m_devices.showSystemPanel(serial, action);

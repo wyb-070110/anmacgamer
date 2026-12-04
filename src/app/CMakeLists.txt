@@ -14,6 +14,47 @@ set_target_properties(anmacgamer PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
 )
 
+# CFBundleVersion: the build number that Sparkle compares to decide which version is newer. Every published release
+# gets a higher one than the last (docs/releasing-updates.md); development builds keep 0, so any release is newer.
+set(GS_BUILD_NUMBER "0" CACHE STRING "CFBundleVersion of anmacgamer.app: a whole number, higher for every release")
+if(NOT GS_BUILD_NUMBER MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "GS_BUILD_NUMBER must be a whole number, not \"${GS_BUILD_NUMBER}\"")
+endif()
+
+# Updates through Sparkle (tools/fetch_sparkle.sh puts it in deps/macos/Sparkle). Without Sparkle the app builds
+# without "Check for Updates…". Without a public key Sparkle cannot check an update's signature, so the app does not
+# offer updates either: the key comes from Sparkle's generate_keys, run once by whoever publishes releases; the
+# private half stays in that Mac's keychain and is never put in the repository.
+set(GS_UPDATE_FEED_URL "https://wyb-070110.github.io/anmacgamer/appcast.xml" CACHE STRING
+    "Sparkle appcast that anmacgamer.app checks for updates")
+# The release key's public half (generate_keys, 2026-12-04). GS_UPDATE_PUBLIC_KEY replaces it, e.g. for a test key.
+set(gs_update_release_key "84Km/dZUwHp9JifNW0jZWV/OX/NvtCE02PQtdiZCNrY=")
+set(GS_UPDATE_PUBLIC_KEY "" CACHE STRING "Sparkle EdDSA public key (base64); empty uses the release key")
+set(gs_update_public_key "${GS_UPDATE_PUBLIC_KEY}")
+if(gs_update_public_key STREQUAL "")
+    set(gs_update_public_key "${gs_update_release_key}")
+endif()
+set(GS_UPDATE_PLIST_KEYS "")
+set(gs_sparkle OFF)
+if(APPLE AND EXISTS "${GS_SPARKLE_DIR}/Sparkle.framework")
+    set(gs_sparkle ON)
+    if(GS_BUILD_NUMBER STREQUAL "0")
+        set(gs_update_automatic "false")
+    else()
+        set(gs_update_automatic "true")
+    endif()
+    string(CONCAT GS_UPDATE_PLIST_KEYS
+        "<key>SUFeedURL</key>\n    <string>${GS_UPDATE_FEED_URL}</string>\n"
+        "    <key>SUEnableAutomaticChecks</key>\n    <${gs_update_automatic}/>\n"
+        "    <key>SUScheduledCheckInterval</key>\n    <integer>86400</integer>\n"
+        "    <key>SUAllowsAutomaticUpdates</key>\n    <true/>")
+    string(APPEND GS_UPDATE_PLIST_KEYS
+        "\n    <key>SUPublicEDKey</key>\n    <string>${gs_update_public_key}</string>")
+    message(STATUS "Updates through Sparkle (${GS_SPARKLE_DIR}), build number ${GS_BUILD_NUMBER}")
+else()
+    message(STATUS "No Sparkle in ${GS_SPARKLE_DIR}: building without updates (tools/fetch_sparkle.sh)")
+endif()
+
 qt_add_qml_module(anmacgamer
     URI Anmacgamer.App
     VERSION 1.0
@@ -192,6 +233,8 @@ qt_add_qml_module(anmacgamer
         AppEvents.h
         AppInfo.cpp
         AppInfo.h
+        AppUpdater.h
+        AppUpdater.mm
         AppSettings.cpp
         AppSettings.h
         CaptureCards.cpp
@@ -440,6 +483,8 @@ qt_add_qml_module(anmacgamer
         SystemPanelService.h
         TaskLibrary.cpp
         TaskLibrary.h
+        NativeKeys.cpp
+        NativeKeys.h
         ShortcutDispatcher.cpp
         ShortcutDispatcher.h
         ShortcutModel.cpp
@@ -582,8 +627,16 @@ target_link_libraries(anmacgamer PRIVATE
     gs::blueprint
 )
 target_compile_definitions(anmacgamer PRIVATE GS_BUILD_CONFIG="$<CONFIG>")
-set_source_files_properties(WindowChromeMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(WindowChromeMac.mm AppUpdater.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_link_libraries(anmacgamer PRIVATE "-framework AppKit")
+if(gs_sparkle)
+    target_compile_definitions(anmacgamer PRIVATE GS_HAVE_SPARKLE=1)
+    target_compile_options(anmacgamer PRIVATE "-F${GS_SPARKLE_DIR}")
+    target_link_options(anmacgamer PRIVATE "-F${GS_SPARKLE_DIR}")
+    target_link_libraries(anmacgamer PRIVATE "-framework Sparkle")
+    set_property(TARGET anmacgamer APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+    set_property(TARGET anmacgamer APPEND PROPERTY INSTALL_RPATH "@executable_path/../Frameworks")
+endif()
 gs_apply_compiler_policy(anmacgamer)
 
 # Qt's own texts in Chinese (the macOS application menu's Hide, Quit, Services…), built in like the app's.
@@ -668,6 +721,25 @@ if(gs_sign_identity STREQUAL "")
     endif()
 endif()
 
+# Sparkle.framework goes in Contents/Frameworks (ditto keeps its symlinks). Its XPC services are only for sandboxed
+# apps, so they are left out. Its parts are signed inside out, without --deep, as Sparkle's documentation asks.
+set(gs_sparkle_bundle "")
+if(gs_sparkle)
+    set(gs_sparkle_framework "$<TARGET_BUNDLE_CONTENT_DIR:anmacgamer>/Frameworks/Sparkle.framework")
+    set(gs_sparkle_bundle
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${gs_sparkle_framework}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:anmacgamer>/Frameworks"
+        COMMAND /usr/bin/ditto "${GS_SPARKLE_DIR}/Sparkle.framework" "${gs_sparkle_framework}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${gs_sparkle_framework}/Versions/B/XPCServices"
+                "${gs_sparkle_framework}/XPCServices"
+        COMMAND /usr/bin/codesign --force --sign "${gs_sign_identity}"
+                "${gs_sparkle_framework}/Versions/B/Autoupdate"
+        COMMAND /usr/bin/codesign --force --sign "${gs_sign_identity}"
+                "${gs_sparkle_framework}/Versions/B/Updater.app"
+        COMMAND /usr/bin/codesign --force --sign "${gs_sign_identity}" "${gs_sparkle_framework}"
+    )
+endif()
+
 add_dependencies(anmacgamer
     gs_builtin_extensions
     gs_exthost_program
@@ -696,6 +768,7 @@ add_custom_command(TARGET anmacgamer POST_BUILD
             "$<TARGET_FILE_DIR:anmacgamer>/gs-scripthost"
             "$<TARGET_FILE_DIR:anmacgamer>/gs"
             "$<TARGET_BUNDLE_CONTENT_DIR:anmacgamer>/Resources/typescript/tsc"
+    ${gs_sparkle_bundle}
     COMMAND /usr/bin/codesign --force --sign "${gs_sign_identity}" "$<TARGET_BUNDLE_DIR:anmacgamer>"
     COMMENT "Assembling and signing anmacgamer.app"
     VERBATIM

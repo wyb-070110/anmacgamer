@@ -12,6 +12,10 @@ T.Control {
     property string placeholderText: qsTr("Click, then press a key")
     property string conflictText
     property bool clearable: true
+    // Shows a button that opens a Mac keyboard to click a key on; nameOf turns a macOS key code and modifiers into
+    // the profile's key name ("" when the key cannot be bound), and a click comes back as keyPicked.
+    property bool pickable: false
+    property var nameOf: (macKey, modifiers) => ""
     readonly property bool capturing: internal.capturing
     readonly property bool bound: keys.length > 0
     readonly property real messageHeight: conflictText !== "" ? message.implicitHeight + Theme.space.xs : 0
@@ -20,6 +24,7 @@ T.Control {
     signal mouseCaptured(int button, int modifiers)
     signal wheelCaptured(int dx, int dy, int modifiers)
     signal cleared()
+    signal keyPicked(int macKey, int modifiers)
 
     function begin() {
         internal.pendingKey = 0
@@ -286,36 +291,70 @@ T.Control {
             readonly property real inset: (Theme.size.control - Theme.size.controlSmall) / 2
 
             x: parent.width - width - inset
-            width: endButton.visible ? endButton.width : Theme.size.iconSmall + Theme.space.sm
+            width: endButtons.width > 0 ? endButtons.width : Theme.size.iconSmall + Theme.space.sm
             height: parent.height
 
             Icon {
                 anchors.centerIn: parent
-                visible: !endButton.visible
+                visible: !endButton.visible && !pickButton.visible
                 name: "keyboard"
                 size: Theme.size.iconSmall
                 color: Theme.colors.textTertiary
             }
 
-            Button {
-                id: endButton
+            Row {
+                id: endButtons
 
-                objectName: "keyCaptureEnd"
                 anchors.centerIn: parent
-                visible: control.capturing || (control.bound && control.clearable)
-                small: true
-                tone: "ghost"
-                iconName: "x"
-                focusPolicy: Qt.NoFocus
-                toolTip: control.capturing ? qsTr("Stop waiting") : qsTr("Remove the key")
-                onClicked: {
-                    if (control.capturing)
+                spacing: Theme.space.xxs
+
+                Button {
+                    id: pickButton
+
+                    objectName: "keyCapturePick"
+                    visible: control.pickable && !control.capturing
+                    small: true
+                    tone: "ghost"
+                    iconName: "keyboard"
+                    focusPolicy: Qt.TabFocus
+                    toolTip: qsTr("Choose on a Mac keyboard")
+                    Accessible.name: toolTip
+                    onClicked: {
                         control.cancel()
-                    else
-                        control.cleared()
+                        keyboard.open()
+                    }
+                }
+
+                Button {
+                    id: endButton
+
+                    objectName: "keyCaptureEnd"
+                    visible: control.capturing || (control.bound && control.clearable)
+                    small: true
+                    tone: "ghost"
+                    iconName: "x"
+                    focusPolicy: Qt.NoFocus
+                    toolTip: control.capturing ? qsTr("Stop waiting") : qsTr("Remove the key")
+                    onClicked: {
+                        if (control.capturing)
+                            control.cancel()
+                        else
+                            control.cleared()
+                    }
                 }
             }
         }
+    }
+
+    MacKeyboardPicker {
+        id: keyboard
+
+        objectName: "macKeyboard"
+        y: Theme.size.control + Theme.space.xs
+        nameOf: control.nameOf
+        onKeyPicked: (macKey, modifiers) => control.keyPicked(macKey, modifiers)
+        onMousePicked: (button, modifiers) => control.mouseCaptured(button, modifiers)
+        onWheelPicked: (dx, dy, modifiers) => control.wheelCaptured(dx, dy, modifiers)
     }
 
     Text {

@@ -6,12 +6,14 @@
 #include "KeyHintModel.h"
 #include "KeyLabels.h"
 #include "NativeExtensions.h"
+#include "NativeKeys.h"
 #include "ProfileForm.h"
 
 #include <gs/base/JsonNesting.h>
 #include <gs/blueprint/Layout.h>
 #include <gs/input/DeviceEvents.h>
 #include <gs/platform/AtomicFile.h>
+#include <gs/platform/KeyboardLayout.h>
 
 #include <nlohmann/json.hpp>
 
@@ -470,7 +472,14 @@ std::string numberedName(const QString& base, const input::Profile& profile, boo
 std::uint8_t modifierBits(int modifiers)
 {
     std::uint8_t bits = 0;
-    if ((modifiers & Qt::ControlModifier) != 0) {
+#ifdef Q_OS_MACOS
+    // Qt on macOS reports Command as ControlModifier and Control as MetaModifier. Profiles name keys by position, as
+    // the mirror window does: Control is Ctrl, Command is the Windows key and never part of a chord.
+    constexpr Qt::KeyboardModifier kCtrlKey = Qt::MetaModifier;
+#else
+    constexpr Qt::KeyboardModifier kCtrlKey = Qt::ControlModifier;
+#endif
+    if ((modifiers & kCtrlKey) != 0) {
         bits = static_cast<std::uint8_t>(bits | input::modifier::kCtrl);
     }
     if ((modifiers & Qt::ShiftModifier) != 0) {
@@ -1163,6 +1172,24 @@ bool ProfileEditor::bindInput(const QString& id, const QString& slot, const QStr
 }
 
 QString ProfileEditor::inputOfKey(quint32 nativeScanCode, int modifiers) const
+{
+    // QML hands over KeyEvent.nativeScanCode, which on macOS is not a scan code: use the key press NativeKeys saw.
+    if (const std::optional<std::uint16_t> seen = NativeKeys::lastScanCode()) {
+        nativeScanCode = *seen;
+    }
+    return inputOfScanCode(nativeScanCode, modifiers);
+}
+
+QString ProfileEditor::inputOfMacKey(int macKey, int modifiers) const
+{
+    if (macKey < 0) {
+        return {};
+    }
+    const std::optional<std::uint16_t> scanCode = platform::scanCodeOfNativeKey(static_cast<std::uint32_t>(macKey));
+    return scanCode ? inputOfScanCode(*scanCode, modifiers) : QString();
+}
+
+QString ProfileEditor::inputOfScanCode(quint32 nativeScanCode, int modifiers) const
 {
     constexpr quint32 kExtended = 0xE000;
     input::KeyboardDecoder decoder;

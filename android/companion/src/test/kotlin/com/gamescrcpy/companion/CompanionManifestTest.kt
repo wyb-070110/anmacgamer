@@ -55,4 +55,16 @@ class CompanionManifestTest {
         assertTrue("android.permission.SYSTEM_ALERT_WINDOW" in asked)
         assertTrue("android.permission.POST_NOTIFICATIONS" in asked)
     }
+
+    @Test
+    @DisplayName("Quick Settings tile is exported under BIND_QUICK_SETTINGS_TILE with QS_TILE action")
+    fun quickSettingsTileServiceIsDeclared() {
+        val tile = children(manifest(), "service").single { it.androidValue("name") == ".ConnectTileService" }
+        assertEquals("true", tile.androidValue("exported"))
+        assertEquals("android.permission.BIND_QUICK_SETTINGS_TILE", tile.androidValue("permission"))
+        assertEquals("@drawable/ic_computer", tile.androidValue("icon"))
+        assertEquals("@string/tile_connect", tile.androidValue("label"))
+        val actions = children(tile, "action").map { it.androidValue("name") }
+        assertEquals(listOf("android.service.quicksettings.action.QS_TILE"), actions)
+    }
 }

@@ -113,7 +113,7 @@ def pinned_version(pin: Path) -> str:
 
 
 def collect(third_party: Path, extras: Path, qt_version: str, msvc_version: str, platform_tools: Path,
-            inputs: list[Path]) -> list[dict[str, str]]:
+            inputs: list[Path], sparkle: Path | None = None) -> list[dict[str, str]]:
     inputs += [third_party, third_party / "README.md"]
     rows = readme_rows(third_party / "README.md")
     covered = {component.directory.split("/")[0] for component in COMPONENTS}
@@ -167,6 +167,21 @@ def collect(third_party: Path, extras: Path, qt_version: str, msvc_version: str,
             "file": file_name(extra.name),
             "text": license_text([path]),
         })
+    if sparkle is not None:
+        # Sparkle (macOS self-update), from tools/fetch_sparkle.sh: its own LICENSE and the version the script wrote.
+        files = [sparkle / "LICENSE", sparkle / "VERSION"]
+        missing = [str(path) for path in files if not path.is_file()]
+        if missing:
+            raise LicenseError(f"Sparkle: missing {', '.join(missing)} (run tools/fetch_sparkle.sh)")
+        inputs += files
+        entries.append({
+            "name": "Sparkle",
+            "version": files[1].read_text(encoding="utf-8").strip(),
+            "license": "MIT AND others",
+            "directory": "",
+            "file": file_name("Sparkle"),
+            "text": license_text([files[0]]),
+        })
     return entries
 
 
@@ -206,6 +221,7 @@ def main() -> int:
     parser.add_argument("--qt-version", required=True)
     parser.add_argument("--msvc-version", required=True)
     parser.add_argument("--platform-tools", type=Path, required=True)
+    parser.add_argument("--sparkle", default="", help="deps/macos/Sparkle when the app ships Sparkle, else empty")
     parser.add_argument("--json", type=Path, required=True)
     parser.add_argument("--folder", type=Path, required=True)
     parser.add_argument("--depfile", type=Path)
@@ -213,7 +229,7 @@ def main() -> int:
     inputs: list[Path] = []
     try:
         entries = collect(args.third_party, args.extras, args.qt_version, toolset_of(args.msvc_version),
-                          args.platform_tools, inputs)
+                          args.platform_tools, inputs, Path(args.sparkle) if args.sparkle else None)
     except (LicenseError, OSError, ValueError) as error:
         print(f"gen_licenses: {error}", file=sys.stderr)
         return 1
