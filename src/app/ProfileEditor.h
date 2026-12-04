@@ -98,6 +98,9 @@ public:
     Q_INVOKABLE bool hasSavedDefault(const QString& id) const;
     Q_INVOKABLE bool restoreFactoryDefault(const QString& id);
     Q_INVOKABLE QString inputOfKey(quint32 nativeScanCode, int modifiers) const;
+    Q_INVOKABLE QString inputOfScanCode(quint32 scanCode, int modifiers) const;
+    // A key of the Mac keyboard picker by its macOS key code (kVK_*): its profile name, or "" with no PC key.
+    Q_INVOKABLE QString inputOfMacKey(int macKey, int modifiers) const;
     Q_INVOKABLE QString inputOfMouse(int button, int modifiers) const;
     Q_INVOKABLE QString inputOfWheel(int dx, int dy, int modifiers) const;
     Q_INVOKABLE void select(const QStringList& ids);

@@ -479,6 +479,8 @@ qt_add_qml_module(anmacgamer
         SystemPanelService.h
         TaskLibrary.cpp
         TaskLibrary.h
+        NativeKeys.cpp
+        NativeKeys.h
         ShortcutDispatcher.cpp
         ShortcutDispatcher.h
         ShortcutModel.cpp

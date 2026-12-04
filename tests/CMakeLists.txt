@@ -721,6 +721,8 @@ if(GS_BUILD_APP)
             "${PROJECT_SOURCE_DIR}/src/app/PhoneVendors.h"
             "${PROJECT_SOURCE_DIR}/src/app/PictureZoom.cpp"
             "${PROJECT_SOURCE_DIR}/src/app/PictureZoom.h"
+            "${PROJECT_SOURCE_DIR}/src/app/NativeKeys.cpp"
+            "${PROJECT_SOURCE_DIR}/src/app/NativeKeys.h"
             "${PROJECT_SOURCE_DIR}/src/app/ProfileEditor.cpp"
             "${PROJECT_SOURCE_DIR}/src/app/ProfileEditor.h"
             "${PROJECT_SOURCE_DIR}/src/app/ProfileForm.cpp"
